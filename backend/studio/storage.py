@@ -417,3 +417,213 @@ def save_environment(env: dict[str, Any]) -> dict[str, Any]:
         "updatedAt": utc_now_iso(),
     }
     atomic_write_json(safe_path(_dirs()["environments"], f"{safe_id}.json"), record)
+    return record
+
+
+def delete_environment(env_id: str) -> bool:
+    init_storage()
+    safe_id = sanitize_id(env_id)
+    fp = safe_path(_dirs()["environments"], f"{safe_id}.json")
+    if fp.exists():
+        fp.unlink()
+        return True
+    return False
+
+
+# History
+def list_history() -> list[dict[str, Any]]:
+    init_storage()
+    data = read_json_safe(_dirs()["history"] / "history.json", [])
+    return data if isinstance(data, list) else []
+
+
+def append_history(entry: dict[str, Any]) -> list[dict[str, Any]]:
+    init_storage()
+    cfg = get_settings()
+    max_entries = max(10, min(int(cfg.get("maxHistoryEntries", 200)), 1000))
+    current = list_history()
+    updated = [entry, *current][:max_entries]
+    atomic_write_json(_dirs()["history"] / "history.json", updated)
+    return updated
+
+
+def clear_history() -> None:
+    init_storage()
+    atomic_write_json(_dirs()["history"] / "history.json", [])
+
+
+# Documentation
+def get_doc_page(collection_id: str) -> dict[str, Any]:
+    init_storage()
+    safe_id = sanitize_id(collection_id)
+    fp = safe_path(_dirs()["documentation"], f"{safe_id}.json")
+    return read_json_safe(fp, {"collectionId": safe_id, "markdown": "", "updatedAt": utc_now_iso()})
+
+
+def save_doc_page(collection_id: str, markdown: str) -> dict[str, Any]:
+    init_storage()
+    safe_id = sanitize_id(collection_id)
+    page = {"collectionId": safe_id, "markdown": markdown, "updatedAt": utc_now_iso()}
+    atomic_write_json(safe_path(_dirs()["documentation"], f"{safe_id}.json"), page)
+    return page
+
+
+# Mocks
+def list_mocks() -> list[dict[str, Any]]:
+    init_storage()
+    data = read_json_safe(_dirs()["mocks"] / "mocks.json", [])
+    return data if isinstance(data, list) else []
+
+
+def save_mocks(mocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    init_storage()
+    now = utc_now_iso()
+    cleaned = [{**m, "id": sanitize_id(m["id"]), "updatedAt": now} for m in mocks]
+    atomic_write_json(_dirs()["mocks"] / "mocks.json", cleaned)
+    return cleaned
+
+
+def list_mock_logs(server_id: str | None = None) -> list[dict[str, Any]]:
+    init_storage()
+    logs = read_json_safe(_dirs()["mocks"] / "request-logs.json", [])
+    if not isinstance(logs, list):
+        return []
+    if server_id:
+        return [l for l in logs if l.get("serverId") == server_id]
+    return logs
+
+
+def append_mock_log(log_entry: dict[str, Any]) -> None:
+    init_storage()
+    logs = list_mock_logs()
+    updated = [log_entry, *logs][:200]
+    atomic_write_json(_dirs()["mocks"] / "request-logs.json", updated)
+
+
+def clear_mock_logs(server_id: str | None = None) -> None:
+    init_storage()
+    if not server_id:
+        atomic_write_json(_dirs()["mocks"] / "request-logs.json", [])
+        return
+    logs = list_mock_logs()
+    atomic_write_json(_dirs()["mocks"] / "request-logs.json", [l for l in logs if l.get("serverId") != server_id])
+
+
+# Settings
+def get_settings() -> dict[str, Any]:
+    init_storage()
+    stored = read_json_safe(_dirs()["root"] / "settings.json", {})
+    if not isinstance(stored, dict):
+        stored = {}
+    return {**DEFAULT_SETTINGS, **stored, "projectDir": "APIForgeProjects"}
+
+
+def save_settings(partial: dict[str, Any]) -> dict[str, Any]:
+    init_storage()
+    current = get_settings()
+    merged = {**current, **partial}
+    merged["defaultTimeoutMs"] = max(1000, min(int(merged.get("defaultTimeoutMs", 15000)), 120000))
+    merged["maxRedirects"] = max(0, min(int(merged.get("maxRedirects", 5)), 15))
+    merged["maxHistoryEntries"] = max(10, min(int(merged.get("maxHistoryEntries", 200)), 1000))
+    merged["theme"] = "light" if merged.get("theme") == "light" else "dark"
+    merged["verifyTls"] = bool(merged.get("verifyTls", True))
+    merged["followRedirects"] = bool(merged.get("followRedirects", True))
+    merged["storeSensitiveInHistory"] = bool(merged.get("storeSensitiveInHistory", False))
+    merged["projectDir"] = "APIForgeProjects"
+    atomic_write_json(_dirs()["root"] / "settings.json", merged)
+    return merged
+
+
+# Backups & Recovery
+def list_backups() -> list[dict[str, Any]]:
+    init_storage()
+    bdir = _dirs()["backups"]
+    records: list[dict[str, Any]] = []
+    for fp in bdir.glob("*.json"):
+        data = read_json_safe(fp, {}, quarantine_corrupt=False)
+        if not isinstance(data, dict) or data.get("schema") != "apiforge-backup-v1":
+            continue
+        stat = fp.stat()
+        records.append(
+            {
+                "id": fp.stem,
+                "filename": fp.name,
+                "createdAt": data.get("createdAt") or datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).isoformat().replace("+00:00", "Z"),
+                "sizeBytes": stat.st_size,
+                "collectionsCount": len(data.get("collections") or []),
+                "environmentsCount": len(data.get("environments") or []),
+                "mocksCount": len(data.get("mocks") or []),
+            }
+        )
+    records.sort(key=lambda r: r["createdAt"], reverse=True)
+    return records
+
+
+def create_backup() -> dict[str, Any]:
+    init_storage()
+    created_at = utc_now_iso()
+    stamp = created_at.replace(":", "-").replace(".", "-")
+    backup_id = sanitize_id(f"backup-{stamp}")
+    filename = f"{backup_id}.json"
+
+    collections = list_collections()
+    environments = list_environments()
+    mocks = list_mocks()
+    cfg = get_settings()
+
+    snapshot = {
+        "schema": "apiforge-backup-v1",
+        "createdAt": created_at,
+        "collections": collections,
+        "environments": environments,
+        "mocks": mocks,
+        "settings": cfg,
+    }
+    fp = safe_path(_dirs()["backups"], filename)
+    atomic_write_json(fp, snapshot)
+    stat = fp.stat()
+    return {
+        "id": backup_id,
+        "filename": filename,
+        "createdAt": created_at,
+        "sizeBytes": stat.st_size,
+        "collectionsCount": len(collections),
+        "environmentsCount": len(environments),
+        "mocksCount": len(mocks),
+    }
+
+
+def restore_backup(backup_id: str) -> dict[str, Any]:
+    init_storage()
+    safe_id = sanitize_id(backup_id)
+    fp = safe_path(_dirs()["backups"], f"{safe_id}.json")
+    if not fp.exists():
+        raise FileNotFoundError("Backup file not found")
+
+    snapshot = read_json_safe(fp, {}, quarantine_corrupt=False)
+    if not isinstance(snapshot, dict) or snapshot.get("schema") != "apiforge-backup-v1":
+        raise ValueError("Invalid backup file schema")
+
+    collections = snapshot.get("collections") if isinstance(snapshot.get("collections"), list) else []
+    environments = snapshot.get("environments") if isinstance(snapshot.get("environments"), list) else []
+    mocks = snapshot.get("mocks") if isinstance(snapshot.get("mocks"), list) else []
+
+    for f in _dirs()["collections"].glob("*.json"):
+        f.unlink()
+    for col in collections:
+        save_collection(col)
+
+    for f in _dirs()["environments"].glob("*.json"):
+        f.unlink()
+    for env in environments:
+        save_environment(env)
+
+    save_mocks(mocks)
+    if isinstance(snapshot.get("settings"), dict):
+        save_settings(snapshot["settings"])
+
+    return {
+        "collections": len(collections),
+        "environments": len(environments),
+        "mocks": len(mocks),
+    }
