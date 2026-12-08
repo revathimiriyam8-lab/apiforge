@@ -208,3 +208,212 @@ def init_storage() -> None:
                     "body": {"mode": "none", "raw": "", "formRows": []},
                     "assertions": [
                         {"id": "am-1", "enabled": True, "type": "status_equals", "target": "status", "expected": "200"},
+                        {"id": "am-2", "enabled": True, "type": "json_equals", "target": "$.status", "expected": "ok"},
+                    ],
+                    "testScript": "expect status == 200\nexpect json $.isolated == true",
+                    "updatedAt": now,
+                },
+                {
+                    "id": "req-mock-users",
+                    "name": "Mock List Accounts",
+                    "description": "Returns structured account fixtures from the isolated Flask mock server.",
+                    "folderId": "folder-mock-core",
+                    "method": "GET",
+                    "url": "{{mock_base_url}}/users",
+                    "params": [{"id": "pm-1", "key": "role", "value": "engineer", "enabled": True}],
+                    "headers": [{"id": "hm-2", "key": "Accept", "value": "application/json", "enabled": True}],
+                    "auth": {"type": "none"},
+                    "body": {"mode": "none", "raw": "", "formRows": []},
+                    "assertions": [
+                        {"id": "am-3", "enabled": True, "type": "status_equals", "target": "status", "expected": "200"},
+                        {"id": "am-4", "enabled": True, "type": "json_exists", "target": "$.data", "expected": ""},
+                    ],
+                    "testScript": "expect status == 200\nexpect time < 500",
+                    "updatedAt": now,
+                },
+            ],
+            "createdAt": now,
+            "updatedAt": now,
+        }
+        atomic_write_json(safe_path(dirs["collections"], f"{public_suite['id']}.json"), public_suite)
+        atomic_write_json(safe_path(dirs["collections"], f"{mock_suite['id']}.json"), mock_suite)
+
+    if not list(dirs["environments"].glob("*.json")):
+        now = utc_now_iso()
+        envs = [
+            {
+                "id": "development",
+                "name": "Development",
+                "kind": "development",
+                "baseUrl": "https://jsonplaceholder.typicode.com",
+                "variables": [
+                    {"id": "ev-1", "key": "base_url", "value": "https://jsonplaceholder.typicode.com", "enabled": True, "secret": False},
+                    {"id": "ev-2", "key": "httpbin_url", "value": "https://httpbin.org", "enabled": True, "secret": False},
+                    {"id": "ev-3", "key": "mock_base_url", "value": "/mock-server/demo-commerce", "enabled": True, "secret": False},
+                    {"id": "ev-4", "key": "user_id", "value": "1", "enabled": True, "secret": False},
+                    {"id": "ev-5", "key": "api_token", "value": "local-dev-placeholder-token", "enabled": True, "secret": True},
+                ],
+                "updatedAt": now,
+            },
+            {
+                "id": "testing",
+                "name": "Testing",
+                "kind": "testing",
+                "baseUrl": "https://httpbin.org",
+                "variables": [
+                    {"id": "ev-10", "key": "base_url", "value": "https://jsonplaceholder.typicode.com", "enabled": True, "secret": False},
+                    {"id": "ev-11", "key": "httpbin_url", "value": "https://httpbin.org", "enabled": True, "secret": False},
+                    {"id": "ev-12", "key": "mock_base_url", "value": "/mock-server/demo-commerce", "enabled": True, "secret": False},
+                    {"id": "ev-13", "key": "user_id", "value": "2", "enabled": True, "secret": False},
+                ],
+                "updatedAt": now,
+            },
+            {
+                "id": "production",
+                "name": "Production",
+                "kind": "production",
+                "baseUrl": "https://api.github.com",
+                "variables": [
+                    {"id": "ev-20", "key": "base_url", "value": "https://api.github.com", "enabled": True, "secret": False},
+                    {"id": "ev-21", "key": "httpbin_url", "value": "https://httpbin.org", "enabled": True, "secret": False},
+                    {"id": "ev-22", "key": "mock_base_url", "value": "/mock-server/demo-commerce", "enabled": True, "secret": False},
+                    {"id": "ev-23", "key": "user_id", "value": "octocat", "enabled": True, "secret": False},
+                ],
+                "updatedAt": now,
+            },
+        ]
+        for env in envs:
+            atomic_write_json(safe_path(dirs["environments"], f"{env['id']}.json"), env)
+
+    mocks_file = dirs["mocks"] / "mocks.json"
+    if not mocks_file.exists():
+        now = utc_now_iso()
+        atomic_write_json(
+            mocks_file,
+            [
+                {
+                    "id": "demo-commerce",
+                    "name": "Commerce Sandbox Mock",
+                    "description": "Isolated local Flask mock endpoints for testing account lookups and order creation offline.",
+                    "running": True,
+                    "routes": [
+                        {
+                            "id": "mr-1",
+                            "name": "Health Check",
+                            "method": "GET",
+                            "path": "/health",
+                            "statusCode": 200,
+                            "delayMs": 20,
+                            "headers": [{"id": "mrh-1", "key": "X-Mock-Service", "value": "demo-commerce", "enabled": True}],
+                            "body": json.dumps({"status": "ok", "isolated": True, "service": "Commerce Sandbox Mock"}, indent=2),
+                            "enabled": True,
+                        },
+                        {
+                            "id": "mr-2",
+                            "name": "List Accounts",
+                            "method": "GET",
+                            "path": "/users",
+                            "statusCode": 200,
+                            "delayMs": 30,
+                            "headers": [{"id": "mrh-2", "key": "Cache-Control", "value": "no-store", "enabled": True}],
+                            "body": json.dumps(
+                                {
+                                    "data": [
+                                        {"id": 101, "name": "Elena Rostova", "role": "engineer", "active": True},
+                                        {"id": 102, "name": "Marcus Vance", "role": "architect", "active": True},
+                                    ],
+                                    "meta": {"total": 2, "source": "flask-mock"},
+                                },
+                                indent=2,
+                            ),
+                            "enabled": True,
+                        },
+                        {
+                            "id": "mr-3",
+                            "name": "Get Account by ID",
+                            "method": "GET",
+                            "path": "/users/:id",
+                            "statusCode": 200,
+                            "delayMs": 25,
+                            "headers": [],
+                            "body": json.dumps({"id": "{{$param.id}}", "name": "Account {{$param.id}}", "role": "engineer"}, indent=2),
+                            "enabled": True,
+                        },
+                    ],
+                    "createdAt": now,
+                    "updatedAt": now,
+                }
+            ],
+        )
+
+    history_file = dirs["history"] / "history.json"
+    if not history_file.exists():
+        atomic_write_json(history_file, [])
+
+    mock_logs_file = dirs["mocks"] / "request-logs.json"
+    if not mock_logs_file.exists():
+        atomic_write_json(mock_logs_file, [])
+
+
+# Collections
+def list_collections() -> list[dict[str, Any]]:
+    init_storage()
+    col_dir = _dirs()["collections"]
+    items: list[dict[str, Any]] = []
+    for fp in col_dir.glob("*.json"):
+        data = read_json_safe(fp, None)
+        if isinstance(data, dict) and data.get("id"):
+            items.append(data)
+    items.sort(key=lambda c: str(c.get("name", "")).lower())
+    return items
+
+
+def save_collection(col: dict[str, Any]) -> dict[str, Any]:
+    init_storage()
+    safe_id = sanitize_id(col["id"])
+    now = utc_now_iso()
+    record = {
+        **col,
+        "id": safe_id,
+        "folders": col.get("folders") or [],
+        "requests": col.get("requests") or [],
+        "createdAt": col.get("createdAt") or now,
+        "updatedAt": now,
+    }
+    atomic_write_json(safe_path(_dirs()["collections"], f"{safe_id}.json"), record)
+    return record
+
+
+def delete_collection(col_id: str) -> bool:
+    init_storage()
+    safe_id = sanitize_id(col_id)
+    fp = safe_path(_dirs()["collections"], f"{safe_id}.json")
+    if fp.exists():
+        fp.unlink()
+        return True
+    return False
+
+
+# Environments
+def list_environments() -> list[dict[str, Any]]:
+    init_storage()
+    env_dir = _dirs()["environments"]
+    items: list[dict[str, Any]] = []
+    for fp in env_dir.glob("*.json"):
+        data = read_json_safe(fp, None)
+        if isinstance(data, dict) and data.get("id"):
+            items.append(data)
+    items.sort(key=lambda e: str(e.get("name", "")).lower())
+    return items
+
+
+def save_environment(env: dict[str, Any]) -> dict[str, Any]:
+    init_storage()
+    safe_id = sanitize_id(env["id"])
+    record = {
+        **env,
+        "id": safe_id,
+        "variables": env.get("variables") or [],
+        "updatedAt": utc_now_iso(),
+    }
+    atomic_write_json(safe_path(_dirs()["environments"], f"{safe_id}.json"), record)
