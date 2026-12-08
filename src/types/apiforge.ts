@@ -132,3 +132,136 @@ export interface ExecuteRequestPayload {
   method: HttpMethod;
   url: string;
   params: KeyValueRow[];
+  headers: KeyValueRow[];
+  auth: AuthConfig;
+  body: BodyConfig;
+  timeoutMs: number;
+  followRedirects: boolean;
+  maxRedirects: number;
+  verifyTls: boolean;
+  collectionId?: string | null;
+  savedRequestId?: string | null;
+  requestName?: string;
+  rawUrlTemplate?: string;
+  secretValues?: string[];
+}
+
+export type ErrorCategory =
+  | 'connection'
+  | 'timeout'
+  | 'tls'
+  | 'blocked_target'
+  | 'cancelled'
+  | 'invalid_request'
+  | 'http_error'
+  | 'application';
+
+export interface ExecuteResponsePayload {
+  ok: boolean;
+  targetType: 'external' | 'mock';
+  finalUrl: string;
+  status: number | null;
+  statusText: string;
+  durationMs: number;
+  sizeBytes: number;
+  headers: Record<string, string>;
+  contentType: string;
+  body: string;
+  isBase64?: boolean;
+  redirected?: boolean;
+  redirectCount?: number;
+  errorCategory?: ErrorCategory;
+  errorMessage?: string;
+  tlsWarning?: boolean;
+}
+
+export interface MockRoute {
+  id: string;
+  name: string;
+  method: HttpMethod;
+  path: string;
+  statusCode: number;
+  delayMs: number;
+  headers: KeyValueRow[];
+  body: string;
+  matchQueryKey?: string;
+  matchQueryValue?: string;
+  matchHeaderKey?: string;
+  matchHeaderValue?: string;
+  enabled: boolean;
+}
+
+export interface MockServerConfig {
+  id: string;
+  name: string;
+  description: string;
+  running: boolean;
+  routes: MockRoute[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MockRequestLog {
+  id: string;
+  serverId: string;
+  timestamp: string;
+  method: string;
+  path: string;
+  query: Record<string, string>;
+  headers: Record<string, string>;
+  body: string;
+  matchedRouteId: string | null;
+  matchedRouteName: string | null;
+  statusCode: number;
+  durationMs: number;
+}
+
+export interface ApiSettings {
+  theme: 'dark' | 'light';
+  defaultTimeoutMs: number;
+  verifyTls: boolean;
+  followRedirects: boolean;
+  maxRedirects: number;
+  maxHistoryEntries: number;
+  storeSensitiveInHistory: boolean;
+  projectDir: string;
+}
+
+export interface BackupRecord {
+  id: string;
+  filename: string;
+  createdAt: string;
+  sizeBytes: number;
+  collectionsCount: number;
+  environmentsCount: number;
+  mocksCount: number;
+}
+
+export interface DocPage {
+  collectionId: string;
+  markdown: string;
+  updatedAt: string;
+}
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  createdAt: string;
+}
+
+export interface AuthStatusResponse {
+  authenticated: boolean;
+  hasUsers: boolean;
+  user: AuthUser | null;
+}
+
+export type WorkspaceSection =
+  | 'landing'
+  | 'workbench'
+  | 'dashboard'
+  | 'mocks'
+  | 'docs'
+  | 'performance'
+  | 'import-export'
+  | 'settings';
