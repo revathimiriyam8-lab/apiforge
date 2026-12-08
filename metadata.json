@@ -1,6 +1,6 @@
 {
-  "name": "TypeFoundry — Font Design Studio",
-  "description": "Local-first professional font design studio for vector glyph editing, metrics, kerning, specimen generation, and real TTF/OTF/WOFF font compilation.",
+  "name": "APIForge — API Development Studio",
+  "description": "Local-first API development, HTTP testing, JSON exploration, mock server, automated assertions, and OpenAPI documentation studio.",
   "requestFramePermissions": [],
-  "majorCapabilities": []
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
