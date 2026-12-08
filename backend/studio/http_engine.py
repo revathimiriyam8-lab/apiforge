@@ -230,3 +230,235 @@ def _dispatch_to_isolated_flask_mock(
     headers: dict[str, str],
     body_bytes: bytes | None,
     timeout_s: float,
+) -> dict[str, Any]:
+    """
+    Dispatch strictly validated /mock-server/<id>/* calls to the isolated Flask mock service.
+    Uses the live local Flask mock service when reachable, falling back seamlessly to
+    Flask's isolated WSGI test_client() so tests and standalone Django work without extra ports.
+    """
+    start = time.perf_counter()
+    from . import storage
+
+    storage.init_storage()
+    parsed = urlparse(f"http://mock.apiforge.local{final_url}")
+    if not MOCK_PATH_RE.match(parsed.path):
+        return {
+            "ok": False,
+            "targetType": "mock",
+            "finalUrl": final_url,
+            "status": 404,
+            "statusText": "Invalid Mock Path",
+            "durationMs": round((time.perf_counter() - start) * 1000),
+            "sizeBytes": 0,
+            "headers": {"content-type": "application/json"},
+            "contentType": "application/json",
+            "body": '{"error": "Invalid mock server path. Expected /mock-server/<serverId>/<route>."}',
+            "errorCategory": "http_error",
+        }
+
+    mock_base = getattr(django_settings, "MOCK_SERVICE_URL", "http://127.0.0.1:5055").rstrip("/")
+    try:
+        with httpx.Client(timeout=timeout_s, follow_redirects=False) as client:
+            resp = client.request(method, f"{mock_base}{final_url}", headers=headers, content=body_bytes)
+            duration_ms = round((time.perf_counter() - start) * 1000)
+            resp_headers = {k.lower(): v for k, v in resp.headers.items()}
+            text_body = resp.text
+            return {
+                "ok": 200 <= resp.status_code < 400,
+                "targetType": "mock",
+                "finalUrl": final_url,
+                "status": resp.status_code,
+                "statusText": resp.reason_phrase or "Mock Response",
+                "durationMs": duration_ms,
+                "sizeBytes": len(resp.content),
+                "headers": resp_headers,
+                "contentType": resp_headers.get("content-type", "application/json"),
+                "body": text_body,
+                "errorCategory": "http_error" if resp.status_code >= 400 else None,
+            }
+    except httpx.ConnectError:
+        # Fallback to isolated in-process Flask WSGI app (e.g. during unit tests)
+        from mock_service.app import create_mock_app
+
+        flask_app = create_mock_app(django_settings.APIFORGE_PROJECTS_DIR)
+        with flask_app.test_client() as tc:
+            resp = tc.open(final_url, method=method, headers=headers, data=body_bytes)
+            duration_ms = round((time.perf_counter() - start) * 1000)
+            resp_headers = {k.lower(): v for k, v in resp.headers.items()}
+            raw_bytes = resp.get_data()
+            return {
+                "ok": 200 <= resp.status_code < 400,
+                "targetType": "mock",
+                "finalUrl": final_url,
+                "status": resp.status_code,
+                "statusText": resp.status.split(" ", 1)[1] if " " in resp.status else "Mock Response",
+                "durationMs": duration_ms,
+                "sizeBytes": len(raw_bytes),
+                "headers": resp_headers,
+                "contentType": resp_headers.get("content-type", "application/json"),
+                "body": raw_bytes.decode("utf-8", errors="replace"),
+                "errorCategory": "http_error" if resp.status_code >= 400 else None,
+            }
+
+
+def execute_http_request(payload: ExecuteRequestModel) -> dict[str, Any]:
+    start = time.perf_counter()
+    try:
+        final_url = build_final_url(payload)
+    except Exception as exc:
+        return {
+            "ok": False,
+            "targetType": "external",
+            "finalUrl": payload.url,
+            "status": None,
+            "statusText": "Invalid URL",
+            "durationMs": round((time.perf_counter() - start) * 1000),
+            "sizeBytes": 0,
+            "headers": {},
+            "contentType": "",
+            "body": "",
+            "errorCategory": "invalid_request",
+            "errorMessage": str(exc),
+        }
+
+    headers, body_bytes, files_payload = build_headers_and_body(payload)
+    timeout_s = max(1.0, min(payload.timeoutMs / 1000.0, 120.0))
+
+    # Isolated local mock route
+    if final_url.startswith("/mock-server/"):
+        return _dispatch_to_isolated_flask_mock(payload.method, final_url, headers, body_bytes, timeout_s)
+
+    # Real external HTTP/HTTPS execution
+    request_id = payload.requestId or f"py-{int(time.time() * 1000)}"
+    cancel_event = threading.Event()
+    client_holder: list[httpx.Client] = []
+    with _inflight_lock:
+        _inflight_clients[request_id] = (cancel_event, client_holder)
+
+    verify_tls = payload.verifyTls is not False
+    max_redirects = payload.maxRedirects if payload.followRedirects else 0
+
+    try:
+        current_url = assert_safe_external_url(final_url)
+        current_method = payload.method
+        current_body = body_bytes
+        current_files = files_payload
+        redirect_count = 0
+
+        with httpx.Client(verify=verify_tls, timeout=timeout_s, follow_redirects=False) as client:
+            client_holder.append(client)
+            while True:
+                if cancel_event.is_set():
+                    raise RuntimeError("CANCELLED")
+
+                with client.stream(
+                    current_method,
+                    current_url,
+                    headers=headers,
+                    content=current_body,
+                    files=current_files,
+                ) as resp:
+                    status_code = resp.status_code
+                    reason = resp.reason_phrase or ""
+                    resp_headers = {k.lower(): v for k, v in resp.headers.items()}
+
+                    if (
+                        payload.followRedirects
+                        and redirect_count < max_redirects
+                        and status_code in (301, 302, 303, 307, 308)
+                        and resp_headers.get("location")
+                    ):
+                        next_url = urljoin(current_url, resp_headers["location"])
+                        current_url = assert_safe_external_url(next_url)
+                        redirect_count += 1
+                        if status_code == 303 or (status_code in (301, 302) and current_method == "POST"):
+                            current_method = "GET"
+                            current_body = None
+                            current_files = None
+                        continue
+
+                    chunks: list[bytes] = []
+                    total_bytes = 0
+                    for chunk in resp.iter_bytes():
+                        if cancel_event.is_set():
+                            raise RuntimeError("CANCELLED")
+                        total_bytes += len(chunk)
+                        if total_bytes > MAX_RESPONSE_BYTES:
+                            raise ValueError(f"Response exceeded {MAX_RESPONSE_BYTES // (1024 * 1024)} MB safety limit.")
+                        chunks.append(chunk)
+
+                    raw_bytes = b"".join(chunks)
+                    duration_ms = round((time.perf_counter() - start) * 1000)
+                    content_type = resp_headers.get("content-type", "text/plain")
+                    is_img = _is_raster_image(content_type)
+                    body_str = (
+                        base64.b64encode(raw_bytes).decode("ascii")
+                        if is_img
+                        else raw_bytes.decode("utf-8", errors="replace")
+                    )
+
+                    return {
+                        "ok": 200 <= status_code < 400,
+                        "targetType": "external",
+                        "finalUrl": current_url,
+                        "status": status_code,
+                        "statusText": reason,
+                        "durationMs": duration_ms,
+                        "sizeBytes": len(raw_bytes),
+                        "headers": resp_headers,
+                        "contentType": content_type,
+                        "body": body_str,
+                        "isBase64": is_img,
+                        "redirected": redirect_count > 0,
+                        "redirectCount": redirect_count,
+                        "errorCategory": "http_error" if status_code >= 400 else None,
+                        "tlsWarning": (not verify_tls) and current_url.startswith("https://"),
+                    }
+
+    except TargetBlockedError as exc:
+        return _err_response(final_url, start, "blocked_target", "Blocked Target", str(exc))
+    except InvalidRequestError as exc:
+        return _err_response(final_url, start, "invalid_request", "Invalid Request", str(exc))
+    except ConnectionTargetError as exc:
+        return _err_response(final_url, start, "connection", "Connection Failed", str(exc))
+    except httpx.TimeoutException as exc:
+        return _err_response(final_url, start, "timeout", "Timeout", f"Request timed out after {payload.timeoutMs} ms: {exc}")
+    except httpx.ConnectError as exc:
+        msg = str(exc)
+        if any(tok in msg.upper() for tok in ("SSL", "TLS", "CERTIFICATE")):
+            return _err_response(final_url, start, "tls", "TLS Verification Error", f"TLS verification failed: {msg}")
+        return _err_response(final_url, start, "connection", "Connection Failed", f"Network connection failed: {msg}")
+    except RuntimeError as exc:
+        if str(exc) == "CANCELLED" or cancel_event.is_set():
+            return _err_response(final_url, start, "cancelled", "Cancelled", "Request cancelled by user.")
+        return _err_response(final_url, start, "application", "Request Failed", str(exc))
+    except Exception as exc:
+        if cancel_event.is_set():
+            return _err_response(final_url, start, "cancelled", "Cancelled", "Request cancelled by user.")
+        return _err_response(final_url, start, "application", "Request Failed", str(exc))
+    finally:
+        with _inflight_lock:
+            _inflight_clients.pop(request_id, None)
+
+
+def _err_response(
+    final_url: str,
+    start: float,
+    category: str,
+    status_text: str,
+    message: str,
+) -> dict[str, Any]:
+    return {
+        "ok": False,
+        "targetType": "external",
+        "finalUrl": final_url,
+        "status": None,
+        "statusText": status_text,
+        "durationMs": round((time.perf_counter() - start) * 1000),
+        "sizeBytes": 0,
+        "headers": {},
+        "contentType": "",
+        "body": "",
+        "errorCategory": category,
+        "errorMessage": message,
+    }
