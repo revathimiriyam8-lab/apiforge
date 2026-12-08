@@ -96,3 +96,100 @@ def _public_user(user: dict[str, Any]) -> dict[str, str]:
     return {
         "id": str(user["id"]),
         "name": str(user["name"]),
+        "email": str(user["email"]),
+        "createdAt": str(user.get("createdAt", "")),
+    }
+
+
+def _prune_expired_sessions_unlocked(now: float) -> None:
+    expired = [tok for tok, meta in _SESSIONS.items() if meta.get("expiresAt", 0) <= now]
+    for tok in expired:
+        _SESSIONS.pop(tok, None)
+
+
+def _issue_session_unlocked(user_id: str) -> str:
+    now = time.time()
+    _prune_expired_sessions_unlocked(now)
+    token = secrets.token_urlsafe(32)
+    _SESSIONS[token] = {"userId": user_id, "expiresAt": now + SESSION_TTL_SECONDS}
+    return token
+
+
+def register_user(name: str, email: str, password: str) -> tuple[dict[str, str], str]:
+    clean_name = name.strip()
+    clean_email = email.strip().lower()
+    if len(clean_name) < 2 or len(clean_name) > 60:
+        raise ValueError("Display name must be between 2 and 60 characters.")
+    if not clean_email or len(clean_email) > 120 or not EMAIL_RE.match(clean_email):
+        raise ValueError("Please enter a valid email address.")
+    if len(password) < 6 or len(password) > 128:
+        raise ValueError("Password must be between 6 and 128 characters.")
+
+    with _AUTH_LOCK:
+        users = _load_users_unlocked()
+        if any(str(u.get("email", "")).lower() == clean_email for u in users):
+            raise FileExistsError("An account with this email already exists.")
+
+        record = {
+            "id": f"usr-{secrets.token_hex(6)}",
+            "name": clean_name,
+            "email": clean_email,
+            "passwordHash": _hash_password(password),
+            "createdAt": storage.utc_now_iso(),
+        }
+        users.append(record)
+        _save_users_unlocked(users)
+        token = _issue_session_unlocked(record["id"])
+        return _public_user(record), token
+
+
+def authenticate_user(email: str, password: str) -> tuple[dict[str, str], str] | None:
+    clean_email = email.strip().lower()
+    if not clean_email or not password:
+        return None
+    with _AUTH_LOCK:
+        users = _load_users_unlocked()
+        for user in users:
+            if str(user.get("email", "")).lower() == clean_email:
+                if _verify_password(password, str(user.get("passwordHash", ""))):
+                    token = _issue_session_unlocked(str(user["id"]))
+                    return _public_user(user), token
+                return None
+    return None
+
+
+def get_auth_status(token: str | None) -> dict[str, Any]:
+    with _AUTH_LOCK:
+        users = _load_users_unlocked()
+        has_users = len(users) > 0
+        now = time.time()
+        _prune_expired_sessions_unlocked(now)
+        if token and token in _SESSIONS:
+            session = _SESSIONS[token]
+            user_id = session["userId"]
+            for user in users:
+                if str(user.get("id")) == user_id:
+                    session["expiresAt"] = now + SESSION_TTL_SECONDS
+                    return {
+                        "authenticated": True,
+                        "hasUsers": has_users,
+                        "user": _public_user(user),
+                    }
+            _SESSIONS.pop(token, None)
+        return {
+            "authenticated": False,
+            "hasUsers": has_users,
+            "user": None,
+        }
+
+
+def revoke_session(token: str | None) -> bool:
+    if not token:
+        return False
+    with _AUTH_LOCK:
+        return _SESSIONS.pop(token, None) is not None
+
+
+def clear_all_sessions_for_test() -> None:
+    with _AUTH_LOCK:
+        _SESSIONS.clear()
