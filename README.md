@@ -1,172 +1,53 @@
 # APIForge — API Development Studio
 
-APIForge is a local-first API development, testing, and debugging environment designed for developers who need a powerful workspace to build, inspect, validate, and document HTTP APIs.
+A local-first API development, HTTP request testing, JSON inspection, isolated mock server, automated assertion, and OpenAPI documentation studio built with **Python Django**, an isolated **Flask** mock service, **HTTPX**, **Pydantic**, **PyYAML**, **jsonschema**, and a **React + TypeScript** developer workspace.
 
-It brings request construction, response inspection, environment management, automated testing, mock endpoints, and API documentation into one integrated development studio.
+## Architecture (Strictly Database-Free)
 
-## Features
+- **Python Django Backend (`backend/`)**: Database-free Django 5 application (`DATABASES = {}`, no ORM, no SQLite, no migrations) providing REST endpoints (`/api/*`), Pydantic input validation, `jsonschema` validation, `httpx` HTTP/HTTPS execution engine, OpenAPI 3.0 YAML/JSON import, cURL parsing, and atomic JSON file persistence in `APIForgeProjects/`.
+- **Flask Isolated Mock Service (`mock_service/`)**: Dedicated loopback-only Flask service (`127.0.0.1:5055`) serving `/mock-server/<server_id>/*` with dynamic `:param` paths, query/header matching, bounded latency simulation, start/stop isolation, and redacted request history logs.
+- **Studio Gateway & Frontend (`server.ts` + `src/`)**: Serves the developer workbench on port `3000`, spawns and manages the local Django (`127.0.0.1:8000`) and Flask (`127.0.0.1:5055`) services, proxies `/api/*` and `/mock-server/*`, and persists open Workbench tabs in browser `localStorage` (with auth secrets stripped).
 
-### Request Builder
-- Send GET, POST, PUT, PATCH, and DELETE requests.
-- Configure request URLs.
-- Add custom headers.
-- Manage query parameters.
-- Configure authentication.
-- Create JSON, text, and form-based request bodies.
-- Support request timeouts.
-- Import cURL commands.
-
-### Response Inspector
-- Inspect response status codes.
-- View response headers.
-- Display response bodies.
-- Format and explore JSON responses.
-- View response timing.
-- Analyze response sizes.
-- Highlight JSON syntax.
-- Copy response data.
-
-### Authentication
-- Basic authentication.
-- Bearer token authentication.
-- API key authentication.
-- Custom authentication headers.
-- Environment-based credentials.
-
-### Collections and Environments
-- Organize requests into collections.
-- Create reusable request groups.
-- Configure multiple environments.
-- Manage environment variables.
-- Switch between development, testing, and production configurations.
-- Save request history locally.
-
-### Automated API Testing
-- Create custom response assertions.
-- Validate status codes.
-- Check response headers.
-- Validate JSON properties.
-- Test response time thresholds.
-- Run collections of requests.
-- View test results and reports.
-
-### Mock Server
-- Create mock API endpoints.
-- Configure response status codes.
-- Define response headers and JSON bodies.
-- Simulate different API responses.
-- Test frontend applications without a live backend.
-
-### API Documentation
-- Import OpenAPI specifications.
-- Display API endpoints and methods.
-- Explore request and response schemas.
-- Generate documentation from supported API definitions.
-- Export documentation.
-
-### Developer Utilities
-- JSON formatter and validator.
-- cURL generator.
-- cURL importer.
-- Request history.
-- Response comparison.
-- API performance overview.
-- Export and import collections.
-
-## Technology Stack
-
-- Python
-- Django
-- Flask for optional mock API services
-- HTML5
-- CSS3
-- JavaScript
-- HTTPX
-- Requests
-- JSON
-- OpenAPI
-- Local JSON file storage
-- Browser LocalStorage and IndexedDB
-
-## Architecture
-
-APIForge uses Django as its primary application framework and Flask for optional isolated mock API services.
-
-The frontend provides an interactive API workspace, while Python handles request execution, validation, testing, and mock endpoint management.
-
-Projects, collections, environments, and history are stored locally using JSON files and browser storage. No database server is required.
-
-## Security
-
-- TLS certificate verification enabled by default.
-- Protect environment secrets and authentication tokens.
-- Avoid storing sensitive credentials in request logs.
-- Validate and sanitize user-provided URLs.
-- Apply SSRF protections to outbound requests.
-- Restrict access to local files.
-- Keep mock services isolated.
-- Do not expose mock servers publicly by default.
-
-## Privacy and Storage
-
-- No external AI APIs.
-- No API keys required for the application itself.
-- No mandatory cloud services.
-- No database server.
-- Local project and collection storage.
-- User-controlled import and export.
-
-## Getting Started
-
-Clone the repository:
-
-```bash
-git clone https://github.com/yourusername/apiforge.git
-cd apiforge
-```
-
-Create a virtual environment:
-
-```bash
-python -m venv venv
-```
-
-Activate it:
-
-Windows:
-
-```bash
-venv\Scripts\activate
-```
-
-Linux/macOS:
-
-```bash
-source venv/bin/activate
-```
-
-Install dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
-Run the application:
-
-```bash
-python manage.py runserver
-```
-
-Open:
+## Local JSON Storage Layout
 
 ```text
-http://127.0.0.1:8000/
+APIForgeProjects/
+├── collections/      # Saved collections and folders (*.json)
+├── environments/     # Development, Testing, Production variables (*.json)
+├── history/          # Sanitized request history (history.json)
+├── documentation/    # Custom Markdown documentation notes (*.json)
+├── mocks/            # Mock server configs and captured mock request logs
+├── backups/          # One-click JSON workspace snapshots & corrupt-file quarantines
+└── settings.json     # Theme, timeout, TLS, and history preferences
 ```
 
-## Project Goals
+## Security Safeguards
 
-APIForge aims to provide developers with a complete local API development environment that simplifies request testing, debugging, automation, documentation, and mock API creation.
+- Outbound HTTP requests validate `http:` / `https:` schemes, enforce TLS certificate verification by default, and block loopback, private RFC1918, CGNAT, and cloud metadata IP ranges (re-validated across every redirect).
+- Local mock routes run through the isolated Flask service bound strictly to `127.0.0.1`, clearly distinguished from external HTTP calls.
+- All file operations confine reads and writes inside `APIForgeProjects/` using sanitized identifiers and atomic file replacement.
+- Secrets and sensitive headers are omitted from logs, request history, browser tab persistence, and default exports.
 
-## License
+## Installation & Running Locally
 
-This project is intended for educational and development purposes. Add your chosen license before distributing the repository.
+```bash
+# 1. Install frontend & gateway dependencies
+npm install
+
+# 2. Set up Python virtual environment & install Django/Flask dependencies
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+
+# 3. Start APIForge Studio (launches Django, Flask Mock Service, and Studio UI on port 3000)
+npm run dev
+```
+
+## Running Automated Tests
+
+```bash
+# Python Django + Flask + HTTPX + Storage + Security suite (pytest)
+.venv/bin/pytest -v
+
+# TypeScript / Frontend & Gateway unit tests
+npx tsx --test server/apiforge.test.ts
+```
