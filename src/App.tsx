@@ -411,3 +411,417 @@ export default function App() {
       if (existing) {
         setActiveTabId(existing.tabId);
         return prev;
+      }
+      const nextTab: RequestTabState = {
+        tabId: `tab-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        collectionId,
+        request: structuredClone(req),
+        isDirty: false,
+        isSending: false,
+        inFlightId: null,
+        response: null,
+        assertions: [],
+      };
+      setActiveTabId(nextTab.tabId);
+      return [...prev, nextTab];
+    });
+    setSection('workbench');
+  }, []);
+
+  const openBlankTab = (overrides?: Partial<ApiRequestItem>) => {
+    const blank = createBlankRequest(overrides);
+    const nextTab: RequestTabState = {
+      tabId: `tab-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      collectionId: null,
+      request: blank,
+      isDirty: true,
+      isSending: false,
+      inFlightId: null,
+      response: null,
+      assertions: [],
+    };
+    setTabs((prev) => [...prev, nextTab]);
+    setActiveTabId(nextTab.tabId);
+    setSection('workbench');
+  };
+
+  const closeTab = (tabId: string) => {
+    setTabs((prev) => {
+      if (prev.length <= 1) {
+        const replacement: RequestTabState = {
+          tabId: `tab-${Date.now()}`,
+          collectionId: null,
+          request: createBlankRequest(),
+          isDirty: false,
+          isSending: false,
+          inFlightId: null,
+          response: null,
+          assertions: [],
+        };
+        setActiveTabId(replacement.tabId);
+        return [replacement];
+      }
+      const idx = prev.findIndex((t) => t.tabId === tabId);
+      const next = prev.filter((t) => t.tabId !== tabId);
+      if (tabId === activeTabId) {
+        setActiveTabId(next[Math.max(0, idx - 1)].tabId);
+      }
+      return next;
+    });
+  };
+
+  const updateActiveRequest = (nextReq: ApiRequestItem) => {
+    if (!activeTab) return;
+    setTabs((prev) =>
+      prev.map((t) => (t.tabId === activeTab.tabId ? { ...t, request: nextReq, isDirty: true } : t))
+    );
+  };
+
+  // Real HTTP execution
+  const handleSendActive = async () => {
+    if (!activeTab || activeTab.isSending) return;
+    const req = activeTab.request;
+    const tabId = activeTab.tabId;
+    const envMap = buildEnvMap(activeEnv);
+    const resolvedUrl = resolveTemplateString(req.url.trim(), envMap);
+    const inFlightId = `exec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+    setTabs((prev) =>
+      prev.map((t) => (t.tabId === tabId ? { ...t, isSending: true, inFlightId } : t))
+    );
+
+    try {
+      const result = await api.execute({
+        requestId: inFlightId,
+        method: req.method,
+        url: resolvedUrl,
+        rawUrlTemplate: req.url,
+        params: resolveKeyValueRows(req.params, envMap),
+        headers: resolveKeyValueRows(req.headers, envMap),
+        auth: resolveAuth(req.auth, envMap),
+        body: resolveBody(req.body, envMap),
+        timeoutMs: settings.defaultTimeoutMs,
+        followRedirects: settings.followRedirects,
+        maxRedirects: settings.maxRedirects,
+        verifyTls: settings.verifyTls,
+        collectionId: activeTab.collectionId,
+        savedRequestId: req.id,
+        requestName: req.name,
+        secretValues: getSecretValues(activeEnv, req.auth),
+      });
+
+      const assertionResults = runAssertions(req.assertions, req.testScript, result.response);
+      setHistory(result.history);
+
+      if (result.response.targetType === 'mock') {
+        api.listMockLogs().then(setMockLogs).catch(() => {});
+      }
+
+      setTabs((prev) =>
+        prev.map((t) =>
+          t.tabId === tabId
+            ? {
+                ...t,
+                isSending: false,
+                inFlightId: null,
+                response: result.response,
+                assertions: assertionResults,
+              }
+            : t
+        )
+      );
+    } catch (err) {
+      const errorResp: ExecuteResponsePayload = {
+        ok: false,
+        targetType: resolvedUrl.startsWith('/mock-server/') ? 'mock' : 'external',
+        finalUrl: resolvedUrl,
+        status: null,
+        statusText: 'Execution Error',
+        durationMs: 0,
+        sizeBytes: 0,
+        headers: {},
+        contentType: '',
+        body: '',
+        errorCategory: 'application',
+        errorMessage: err instanceof Error ? err.message : 'Failed to reach APIForge backend.',
+      };
+      setTabs((prev) =>
+        prev.map((t) =>
+          t.tabId === tabId ? { ...t, isSending: false, inFlightId: null, response: errorResp, assertions: [] } : t
+        )
+      );
+    }
+  };
+
+  const handleCancelActive = async () => {
+    if (!activeTab?.inFlightId) return;
+    try {
+      await api.cancelExecution(activeTab.inFlightId);
+    } catch {
+      // Ignore cancel race
+    }
+  };
+
+  // Save active request into a collection JSON file
+  const handleSaveActiveRequest = async (targetColId?: string) => {
+    if (!activeTab) return;
+    const colId = targetColId || activeTab.collectionId;
+    const col = collections.find((c) => c.id === colId);
+    if (!col) return;
+
+    const reqToSave: ApiRequestItem = { ...activeTab.request, updatedAt: new Date().toISOString() };
+    const exists = col.requests.some((r) => r.id === reqToSave.id);
+    const updatedCol: ApiCollection = {
+      ...col,
+      requests: exists
+        ? col.requests.map((r) => (r.id === reqToSave.id ? reqToSave : r))
+        : [...col.requests, reqToSave],
+    };
+
+    const saved = await api.saveCollection(updatedCol);
+    setCollections((prev) => prev.map((c) => (c.id === saved.id ? saved : c)));
+    setTabs((prev) =>
+      prev.map((t) =>
+        t.tabId === activeTab.tabId ? { ...t, collectionId: saved.id, request: reqToSave, isDirty: false } : t
+      )
+    );
+    showToast(`Saved "${reqToSave.name}" to ${saved.name}`);
+  };
+
+  const handleSaveExampleResponse = async (bodyText: string) => {
+    if (!activeTab) return;
+    const nextReq = { ...activeTab.request, exampleResponse: bodyText };
+    updateActiveRequest(nextReq);
+    if (activeTab.collectionId) {
+      const col = collections.find((c) => c.id === activeTab.collectionId);
+      if (col) {
+        const updatedCol = {
+          ...col,
+          requests: col.requests.map((r) => (r.id === nextReq.id ? nextReq : r)),
+        };
+        const saved = await api.saveCollection(updatedCol);
+        setCollections((prev) => prev.map((c) => (c.id === saved.id ? saved : c)));
+        showToast('Saved example response for documentation');
+      }
+    }
+  };
+
+  // Collections sidebar handlers
+  const handleCreateCollection = async (name: string) => {
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || `col-${Date.now()}`;
+    const saved = await api.createCollection({
+      id: collections.some((c) => c.id === slug) ? `${slug}-${Date.now().toString(36)}` : slug,
+      name,
+      description: 'Local API collection',
+      folders: [],
+      requests: [],
+    });
+    setCollections((prev) => [...prev, saved].sort((a, b) => a.name.localeCompare(b.name)));
+    showToast(`Created collection "${saved.name}"`);
+  };
+
+  const handleDeleteCollection = async (collectionId: string) => {
+    await api.deleteCollection(collectionId);
+    setCollections((prev) => prev.filter((c) => c.id !== collectionId));
+    showToast('Collection deleted');
+  };
+
+  const handleCreateFolder = async (collectionId: string, name: string) => {
+    const col = collections.find((c) => c.id === collectionId);
+    if (!col) return;
+    const saved = await api.saveCollection({
+      ...col,
+      folders: [...col.folders, { id: `folder-${Date.now()}`, name }],
+    });
+    setCollections((prev) => prev.map((c) => (c.id === saved.id ? saved : c)));
+  };
+
+  const handleCreateRequestInCollection = async (collectionId: string, folderId: string | null) => {
+    const col = collections.find((c) => c.id === collectionId);
+    if (!col) return;
+    const newReq = createBlankRequest({ name: 'New Endpoint', folderId });
+    const saved = await api.saveCollection({ ...col, requests: [...col.requests, newReq] });
+    setCollections((prev) => prev.map((c) => (c.id === saved.id ? saved : c)));
+    openRequestInTab(saved.id, newReq);
+  };
+
+  const handleRenameRequest = async (collectionId: string, requestId: string, newName: string) => {
+    const col = collections.find((c) => c.id === collectionId);
+    if (!col) return;
+    const saved = await api.saveCollection({
+      ...col,
+      requests: col.requests.map((r) => (r.id === requestId ? { ...r, name: newName } : r)),
+    });
+    setCollections((prev) => prev.map((c) => (c.id === saved.id ? saved : c)));
+    setTabs((prev) =>
+      prev.map((t) => (t.request.id === requestId ? { ...t, request: { ...t.request, name: newName } } : t))
+    );
+  };
+
+  const handleDuplicateRequest = async (collectionId: string, requestId: string) => {
+    const col = collections.find((c) => c.id === collectionId);
+    const orig = col?.requests.find((r) => r.id === requestId);
+    if (!col || !orig) return;
+    const clone: ApiRequestItem = {
+      ...structuredClone(orig),
+      id: `req-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      name: `${orig.name} (Copy)`,
+      updatedAt: new Date().toISOString(),
+    };
+    const saved = await api.saveCollection({ ...col, requests: [...col.requests, clone] });
+    setCollections((prev) => prev.map((c) => (c.id === saved.id ? saved : c)));
+    openRequestInTab(saved.id, clone);
+  };
+
+  const handleDeleteRequest = async (collectionId: string, requestId: string) => {
+    const col = collections.find((c) => c.id === collectionId);
+    if (!col) return;
+    const saved = await api.saveCollection({
+      ...col,
+      requests: col.requests.filter((r) => r.id !== requestId),
+    });
+    setCollections((prev) => prev.map((c) => (c.id === saved.id ? saved : c)));
+  };
+
+  const handleMoveRequest = async (
+    fromColId: string,
+    requestId: string,
+    toColId: string,
+    toFolderId: string | null
+  ) => {
+    const fromCol = collections.find((c) => c.id === fromColId);
+    const toCol = collections.find((c) => c.id === toColId);
+    const req = fromCol?.requests.find((r) => r.id === requestId);
+    if (!fromCol || !toCol || !req) return;
+
+    const moved: ApiRequestItem = { ...req, folderId: toFolderId, updatedAt: new Date().toISOString() };
+    if (fromColId === toColId) {
+      const saved = await api.saveCollection({
+        ...fromCol,
+        requests: fromCol.requests.map((r) => (r.id === requestId ? moved : r)),
+      });
+      setCollections((prev) => prev.map((c) => (c.id === saved.id ? saved : c)));
+    } else {
+      const savedFrom = await api.saveCollection({
+        ...fromCol,
+        requests: fromCol.requests.filter((r) => r.id !== requestId),
+      });
+      const savedTo = await api.saveCollection({
+        ...toCol,
+        requests: [...toCol.requests, moved],
+      });
+      setCollections((prev) =>
+        prev.map((c) => (c.id === savedFrom.id ? savedFrom : c.id === savedTo.id ? savedTo : c))
+      );
+      setTabs((prev) =>
+        prev.map((t) => (t.request.id === requestId ? { ...t, collectionId: savedTo.id, request: moved } : t))
+      );
+    }
+    showToast(`Moved "${req.name}" to ${toCol.name}`);
+  };
+
+  const handleOpenHistory = (entry: HistoryEntry) => {
+    if (entry.collectionId && entry.requestId) {
+      const col = collections.find((c) => c.id === entry.collectionId);
+      const savedReq = col?.requests.find((r) => r.id === entry.requestId);
+      if (col && savedReq) {
+        openRequestInTab(col.id, savedReq);
+        return;
+      }
+    }
+    openBlankTab({
+      name: entry.requestName || `${entry.method} ${entry.url}`,
+      method: entry.method,
+      url: entry.url,
+    });
+  };
+
+  const handleClearHistory = async () => {
+    await api.clearHistory();
+    setHistory([]);
+    showToast('Request history cleared');
+  };
+
+  if (loading) {
+    return (
+      <div className="h-screen flex items-center justify-center bg-[#F8F7F5] dark:bg-[#25232A] text-sm text-[#625C6D] dark:text-[#C9B8E8]">
+        Loading APIForge workspace...
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="h-screen flex items-center justify-center bg-[#F8F7F5] dark:bg-[#25232A] p-6">
+        <div className="max-w-md p-5 rounded-md border border-[#C44D64]/40 bg-white dark:bg-[#2D2A33] space-y-3 text-center">
+          <h1 className="text-base font-semibold">Workspace Initialization Error</h1>
+          <p className="text-xs text-[#B83B57] dark:text-[#F09BB0] font-mono">{loadError}</p>
+          <button
+            type="button"
+            onClick={loadWorkspace}
+            className="px-4 py-1.5 text-xs font-semibold rounded bg-[#7253A6] hover:bg-[#614492] text-white cursor-pointer"
+          >
+            Retry Connection
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (section === 'landing') {
+    return (
+      <>
+        <LandingPage
+          theme={settings.theme}
+          onToggleTheme={() => void toggleTheme()}
+          currentUser={currentUser}
+          stats={landingStats}
+          onNavigateProtected={handleNavigateProtected}
+          onOpenLogin={handleOpenLogin}
+          onLogout={() => void handleLogout()}
+        />
+        <LoginModal
+          open={loginModalOpen}
+          hasUsers={hasUsers}
+          promptLabel={loginPrompt}
+          initialMode={loginModalMode}
+          onClose={() => {
+            setLoginModalOpen(false);
+            setPendingSection(null);
+          }}
+          onAuthenticated={handleAuthenticated}
+        />
+        {toast && (
+          <div className="fixed bottom-4 right-4 z-50 px-3.5 py-2 border border-[#7253A6]/40 bg-[#25232A] text-[#F8F7F5] dark:bg-[#F8F7F5] dark:text-[#25232A] text-xs font-medium shadow-lg">
+            {toast}
+          </div>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <div className="w-full h-screen flex flex-col overflow-hidden bg-[#F8F7F5] dark:bg-[#25232A] text-[#25232A] dark:text-[#F8F7F5]">
+      {/* Top 3-zone Studio Header — edge-to-edge full width */}
+      <header className="w-full h-12 px-4 border-b border-[#E3DEE9] dark:border-[#383440] bg-white dark:bg-[#1F1D24] flex items-center justify-between gap-6 shrink-0">
+        {/* Zone 1: Single-line Brand Wordmark (returns to Landing Page) */}
+        <button
+          type="button"
+          onClick={() => setSection('landing')}
+          title="Return to APIForge Home"
+          className="text-base font-bold tracking-tight text-[#25232A] dark:text-[#F8F7F5] whitespace-nowrap shrink-0 cursor-pointer"
+          style={{ fontFamily: 'var(--font-display)' }}
+        >
+          APIForge
+        </button>
+
+        {/* Zone 2: Clean Single-line Navigation */}
+        <nav className="flex items-center gap-5 overflow-x-auto text-xs font-medium">
+          {(
+            [
+              ['workbench', 'Workbench'],
+              ['dashboard', 'Dashboard'],
+              ['mocks', 'Mock Server'],
+              ['docs', 'Docs'],
+              ['performance', 'Performance'],
+              ['import-export', 'Import / Export'],
