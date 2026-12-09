@@ -297,3 +297,302 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <div>
               <div className="font-mono text-xl sm:text-2xl font-semibold tabular-nums text-[#25232A] dark:text-[#F8F7F5]">
                 {stats.mocks}
+              </div>
+              <div className="text-xs text-[#6B6478] dark:text-[#A49DB5] mt-0.5">
+                Isolated Mocks
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Full-bleed Hero Artwork Column */}
+        <div className="lg:col-span-6 relative min-h-[340px] lg:min-h-[540px] bg-[#1F1D24] overflow-hidden">
+          {!heroImgFailed ? (
+            <img
+              src="/src/assets/images/apiforge_hero_studio_1796626449168.jpg"
+              alt="APIForge studio editorial composition showing structured HTTP request layers in charcoal, deep violet, lavender, and muted pink"
+              referrerPolicy="no-referrer"
+              onError={() => setHeroImgFailed(true)}
+              className="w-full h-full object-cover object-center block"
+            />
+          ) : (
+            <div className="w-full h-full flex flex-col justify-center p-10 bg-[#25232A] text-[#F8F7F5]">
+              <div className="font-mono text-xs text-[#C9B8E8] mb-3">
+                POST /mock-server/demo-commerce/orders
+              </div>
+              <pre className="font-mono text-xs text-[#DDBBCB] bg-[#1C1A20] p-5 border border-[#3A3644] overflow-x-auto">
+{`{
+  "engine": "django-python",
+  "mockService": "flask-loopback",
+  "database": "none",
+  "tlsVerify": true
+}`}
+              </pre>
+            </div>
+          )}
+
+          {/* Subtle bottom-left architectural caption pinned flush */}
+          <button
+            type="button"
+            onClick={() =>
+              onNavigateProtected('dashboard', 'Sign in to inspect workspace telemetry and recent runs.')
+            }
+            className="absolute bottom-0 left-0 right-0 bg-[#1B1920]/85 backdrop-blur-xs border-t border-[#3E394A] px-6 py-4 flex items-center justify-between gap-4 text-left hover:bg-[#25232A]/95 transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-4 min-w-0">
+              <span className="font-mono text-xs text-[#C9B8E8] uppercase tracking-wider shrink-0">
+                APIForgeProjects/
+              </span>
+              <span className="text-xs text-[#E4DFEE] truncate">
+                {stats.environments} environments · {stats.history} recorded runs · TLS verification enabled by default
+              </span>
+            </div>
+            <span className="text-xs font-medium text-[#DDBBCB] whitespace-nowrap shrink-0 inline-flex items-center gap-1">
+              <span>{currentUser ? 'Open Dashboard' : 'Sign In'}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </span>
+          </button>
+        </div>
+      </section>
+
+      {/* Edge-to-Edge Studio Capabilities Grid — zero left/right gaps */}
+      <section className="w-full border-b border-[#E3DFEA] dark:border-[#363240]">
+        <div className="w-full px-6 sm:px-10 lg:px-14 py-10 border-b border-[#E3DFEA] dark:border-[#363240] flex flex-col md:flex-row md:items-end justify-between gap-4 bg-[#F3F1F6] dark:bg-[#201E25]">
+          <div>
+            <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#7253A6] dark:text-[#C9B8E8] mb-2">
+              Studio Modules
+            </p>
+            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight">
+              Every protocol tool in one keyboard-ready surface.
+            </h2>
+          </div>
+          <p className="text-sm text-[#5C556B] dark:text-[#B4ADC4] max-w-md">
+            Click any module below to jump straight in. If you are not signed in yet, APIForge will prompt you to sign in or create a local account first.
+          </p>
+        </div>
+
+        <div className="w-full grid grid-cols-1 lg:grid-cols-12">
+          {CAPABILITIES.map((cap, idx) => {
+            const Icon = cap.icon;
+            return (
+              <button
+                key={cap.num}
+                type="button"
+                onClick={() => onNavigateProtected(cap.section, cap.prompt)}
+                className={`${cap.colSpan} text-left group p-7 sm:p-10 bg-[#F8F7F5] dark:bg-[#25232A] hover:bg-[#F0ECF6] dark:hover:bg-[#2C2934] border-b border-[#E3DFEA] dark:border-[#363240] ${
+                  idx === 0 || idx === 2 || idx === 3
+                    ? 'lg:border-r lg:border-[#E3DFEA] lg:dark:border-[#363240]'
+                    : ''
+                } transition-colors flex flex-col justify-between gap-8 cursor-pointer`}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-4 mb-6">
+                    <span className="font-mono text-sm font-semibold text-[#7253A6] dark:text-[#C9B8E8]">
+                      {cap.num}
+                    </span>
+                    <Icon className="w-5 h-5 text-[#7253A6] dark:text-[#C9B8E8]" />
+                  </div>
+                  <h3 className="font-display text-xl font-semibold tracking-tight mb-3 group-hover:text-[#7253A6] dark:group-hover:text-[#C9B8E8] transition-colors">
+                    {cap.title}
+                  </h3>
+                  <p className="text-sm text-[#5C556B] dark:text-[#BDB6CC] leading-relaxed">
+                    {cap.summary}
+                  </p>
+                </div>
+
+                <div className="pt-4 border-t border-[#E6E2EE] dark:border-[#353140] flex items-center justify-between gap-4">
+                  <span className="font-mono text-xs text-[#6B6478] dark:text-[#9D96AC]">
+                    {cap.meta}
+                  </span>
+                  <span className="text-xs font-medium text-[#7253A6] dark:text-[#C9B8E8] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
+                    <span>{currentUser ? 'Open Module' : 'Sign In to Open'}</span>
+                    <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Edge-to-Edge Security & Local Architecture Strip */}
+      <section className="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-b border-[#E3DFEA] dark:border-[#363240] bg-[#EFEBF5] dark:bg-[#1E1C23]">
+        <button
+          type="button"
+          onClick={() =>
+            onNavigateProtected('settings', 'Sign in to inspect security and TLS defaults.')
+          }
+          className="text-left p-7 sm:p-9 border-b sm:border-r lg:border-b-0 border-[#DCD6E6] dark:border-[#34303E] hover:bg-[#E7E1F0] dark:hover:bg-[#27242E] transition-colors cursor-pointer"
+        >
+          <Shield className="w-5 h-5 text-[#7253A6] dark:text-[#C9B8E8] mb-4" />
+          <div className="font-display font-semibold text-base mb-1.5">
+            TLS & Target Guardrails
+          </div>
+          <p className="text-xs text-[#595268] dark:text-[#B1AAC0] leading-relaxed">
+            Certificate verification stays enabled by default while private-network and metadata IP targets are blocked automatically.
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            onNavigateProtected('settings', 'Sign in to manage local JSON snapshots and backups.')
+          }
+          className="text-left p-7 sm:p-9 border-b lg:border-r lg:border-b-0 border-[#DCD6E6] dark:border-[#34303E] hover:bg-[#E7E1F0] dark:hover:bg-[#27242E] transition-colors cursor-pointer"
+        >
+          <FileJson className="w-5 h-5 text-[#7253A6] dark:text-[#C9B8E8] mb-4" />
+          <div className="font-display font-semibold text-base mb-1.5">
+            Plain Local JSON Files
+          </div>
+          <p className="text-xs text-[#595268] dark:text-[#B1AAC0] leading-relaxed">
+            No SQLite, PostgreSQL, or cloud sync required. Collections, environments, history, and backups live under <code className="font-mono">APIForgeProjects/</code>.
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            onNavigateProtected('import-export', 'Sign in to import OpenAPI specs or cURL commands.')
+          }
+          className="text-left p-7 sm:p-9 border-b sm:border-b-0 sm:border-r border-[#DCD6E6] dark:border-[#34303E] hover:bg-[#E7E1F0] dark:hover:bg-[#27242E] transition-colors cursor-pointer"
+        >
+          <FolderGit2 className="w-5 h-5 text-[#7253A6] dark:text-[#C9B8E8] mb-4" />
+          <div className="font-display font-semibold text-base mb-1.5">
+            Secret-Safe Exports
+          </div>
+          <p className="text-xs text-[#595268] dark:text-[#B1AAC0] leading-relaxed">
+            Environment secrets are masked in history logs and stripped from exported collections unless you explicitly opt in.
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            onNavigateProtected('workbench', 'Sign in to run requests with live variable substitution.')
+          }
+          className="text-left p-7 sm:p-9 hover:bg-[#E7E1F0] dark:hover:bg-[#27242E] transition-colors cursor-pointer"
+        >
+          <Zap className="w-5 h-5 text-[#7253A6] dark:text-[#C9B8E8] mb-4" />
+          <div className="font-display font-semibold text-base mb-1.5">
+            Dual-Service Execution
+          </div>
+          <p className="text-xs text-[#595268] dark:text-[#B1AAC0] leading-relaxed">
+            Django executes validated external HTTP requests while Flask isolates local mock routes on its own loopback service.
+          </p>
+        </button>
+      </section>
+
+      {/* Edge-to-Edge Final Action Band */}
+      <section className="w-full px-6 sm:px-10 lg:px-14 py-12 bg-[#25232A] text-[#F8F7F5] border-b border-[#3A3644] flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div>
+          <div className="font-mono text-xs uppercase tracking-[0.16em] text-[#C9B8E8] mb-2">
+            Ready When You Are
+          </div>
+          <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight">
+            {currentUser
+              ? `Signed in as ${currentUser.name} (${currentUser.email})`
+              : 'Sign in with a local workspace account to unlock the full studio.'}
+          </h2>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          {currentUser ? (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  onNavigateProtected('workbench', 'Open the API Request Workbench.')
+                }
+                className="px-6 py-3 bg-[#7253A6] hover:bg-[#8464BC] text-[#F8F7F5] text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <span>Enter Workbench</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onNavigateProtected('settings', 'Open Studio Settings.')
+                }
+                className="px-5 py-3 border border-[#494357] hover:bg-[#312D3A] text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Sliders className="w-4 h-4 text-[#C9B8E8]" />
+                <span>Settings</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenLogin('login', 'Sign in with your local APIForge account.')
+                }
+                className="px-6 py-3 bg-[#7253A6] hover:bg-[#8464BC] text-[#F8F7F5] text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Lock className="w-4 h-4" />
+                <span>Sign In</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenLogin('register', 'Create a local account stored on disk in APIForgeProjects.')
+                }
+                className="px-6 py-3 border border-[#5B526E] hover:bg-[#322E3D] text-[#F8F7F5] text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <span>Create Local Account</span>
+              </button>
+            </>
+          )}
+        </div>
+      </section>
+
+      {/* Edge-to-Edge Quiet Footer */}
+      <footer className="w-full px-6 sm:px-10 lg:px-14 py-6 bg-[#F8F7F5] dark:bg-[#1C1A20] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#6B6478] dark:text-[#9D96AC]">
+        <div className="flex items-center gap-3">
+          <span className="font-display font-semibold text-[#25232A] dark:text-[#F8F7F5]">
+            APIForge
+          </span>
+          <span>·</span>
+          <span>Local-first API Development & Testing Studio</span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-5">
+          <button
+            type="button"
+            onClick={() => onNavigateProtected('workbench', 'Sign in to open the Workbench.')}
+            className="hover:text-[#7253A6] dark:hover:text-[#C9B8E8] transition-colors cursor-pointer"
+          >
+            Workbench
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigateProtected('mocks', 'Sign in to open Mock Servers.')}
+            className="hover:text-[#7253A6] dark:hover:text-[#C9B8E8] transition-colors cursor-pointer"
+          >
+            Mocks
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigateProtected('docs', 'Sign in to open Documentation.')}
+            className="hover:text-[#7253A6] dark:hover:text-[#C9B8E8] transition-colors cursor-pointer"
+          >
+            Documentation
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigateProtected('performance', 'Sign in to open Benchmarks.')}
+            className="hover:text-[#7253A6] dark:hover:text-[#C9B8E8] transition-colors cursor-pointer"
+          >
+            Benchmarks
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigateProtected('settings', 'Sign in to open Settings.')}
+            className="hover:text-[#7253A6] dark:hover:text-[#C9B8E8] transition-colors cursor-pointer"
+          >
+            Settings
+          </button>
+        </div>
+      </footer>
+    </div>
+  );
+};
