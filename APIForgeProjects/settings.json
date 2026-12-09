@@ -1,0 +1,10 @@
+{
+  "theme": "dark",
+  "defaultTimeoutMs": 15000,
+  "verifyTls": true,
+  "followRedirects": true,
+  "maxRedirects": 5,
+  "maxHistoryEntries": 200,
+  "storeSensitiveInHistory": false,
+  "projectDir": "APIForgeProjects"
+}
