@@ -1,0 +1,36 @@
+[
+  {
+    "id": "hist-1796626868000-5203f4",
+    "method": "GET",
+    "url": "http://127.0.0.1:8081/api/health",
+    "resolvedUrl": "http://127.0.0.1:8081/api/health",
+    "targetType": "external",
+    "statusCode": null,
+    "statusText": "Blocked Target",
+    "durationMs": 0,
+    "sizeBytes": 0,
+    "timestamp": "2026-12-07T07:01:08.000822Z",
+    "collectionId": null,
+    "requestId": null,
+    "requestName": "",
+    "errorCategory": "blocked_target",
+    "errorMessage": "Target IP \"127.0.0.1\" is in a private, loopback, or link-local range and is blocked for security."
+  },
+  {
+    "id": "hist-1796626867989-2920db",
+    "method": "GET",
+    "url": "/mock-server/demo-commerce/health",
+    "resolvedUrl": "/mock-server/demo-commerce/health",
+    "targetType": "mock",
+    "statusCode": 200,
+    "statusText": "OK",
+    "durationMs": 98,
+    "sizeBytes": 78,
+    "timestamp": "2026-12-07T07:01:07.989643Z",
+    "collectionId": null,
+    "requestId": null,
+    "requestName": "",
+    "errorCategory": null,
+    "errorMessage": null
+  }
+]
