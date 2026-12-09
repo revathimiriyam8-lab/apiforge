@@ -1,0 +1,228 @@
+{
+  "id": "public-http-suite",
+  "name": "Public HTTP Inspection Suite",
+  "description": "Real external HTTP endpoints for verifying methods, JSON payloads, query parameters, and assertions.",
+  "baseUrl": "{{base_url}}",
+  "folders": [
+    {
+      "id": "folder-json",
+      "name": "JSON Placeholder",
+      "description": "Live REST resource endpoints"
+    },
+    {
+      "id": "folder-httpbin",
+      "name": "HTTP Inspection",
+      "description": "Echo and status verification endpoints"
+    }
+  ],
+  "requests": [
+    {
+      "id": "req-list-users",
+      "name": "List Users",
+      "description": "Fetch user records from the live JSONPlaceholder REST endpoint.",
+      "folderId": "folder-json",
+      "method": "GET",
+      "url": "{{base_url}}/users",
+      "params": [
+        {
+          "id": "p-1",
+          "key": "_limit",
+          "value": "5",
+          "enabled": true,
+          "description": "Max records returned"
+        }
+      ],
+      "headers": [
+        {
+          "id": "h-1",
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "auth": {
+        "type": "none"
+      },
+      "body": {
+        "mode": "none",
+        "raw": "",
+        "formRows": []
+      },
+      "assertions": [
+        {
+          "id": "a-1",
+          "enabled": true,
+          "type": "status_equals",
+          "target": "status",
+          "expected": "200"
+        },
+        {
+          "id": "a-2",
+          "enabled": true,
+          "type": "time_below",
+          "target": "time",
+          "expected": "4000"
+        },
+        {
+          "id": "a-3",
+          "enabled": true,
+          "type": "header_exists",
+          "target": "content-type",
+          "expected": ""
+        }
+      ],
+      "testScript": "expect status == 200\nexpect header content-type contains json",
+      "updatedAt": "2026-12-07T05:27:48.755Z"
+    },
+    {
+      "id": "req-get-post",
+      "name": "Get Single Post",
+      "description": "Retrieve a specific post using the active environment user_id variable.",
+      "folderId": "folder-json",
+      "method": "GET",
+      "url": "{{base_url}}/posts/{{user_id}}",
+      "params": [],
+      "headers": [
+        {
+          "id": "h-2",
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "auth": {
+        "type": "none"
+      },
+      "body": {
+        "mode": "none",
+        "raw": "",
+        "formRows": []
+      },
+      "assertions": [
+        {
+          "id": "a-4",
+          "enabled": true,
+          "type": "status_equals",
+          "target": "status",
+          "expected": "200"
+        },
+        {
+          "id": "a-5",
+          "enabled": true,
+          "type": "json_exists",
+          "target": "$.title",
+          "expected": ""
+        }
+      ],
+      "testScript": "expect status == 200\nexpect json $.id == 1",
+      "updatedAt": "2026-12-07T05:27:48.755Z"
+    },
+    {
+      "id": "req-create-post",
+      "name": "Create Post (JSON)",
+      "description": "Send a structured JSON payload via POST and verify the created resource.",
+      "folderId": "folder-json",
+      "method": "POST",
+      "url": "{{base_url}}/posts",
+      "params": [],
+      "headers": [
+        {
+          "id": "h-3",
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "id": "h-4",
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "auth": {
+        "type": "none"
+      },
+      "body": {
+        "mode": "json",
+        "raw": "{\n  \"title\": \"APIForge integration test\",\n  \"body\": \"Verifying live JSON POST execution and header serialization.\",\n  \"userId\": 1\n}",
+        "formRows": []
+      },
+      "assertions": [
+        {
+          "id": "a-6",
+          "enabled": true,
+          "type": "status_equals",
+          "target": "status",
+          "expected": "201"
+        },
+        {
+          "id": "a-7",
+          "enabled": true,
+          "type": "json_equals",
+          "target": "$.title",
+          "expected": "APIForge integration test"
+        }
+      ],
+      "testScript": "expect status == 201\nexpect json $.userId == 1",
+      "updatedAt": "2026-12-07T05:27:48.755Z"
+    },
+    {
+      "id": "req-httpbin-anything",
+      "name": "Echo Request Details",
+      "description": "Inspect echoed query params, headers, and JSON body via httpbin.org.",
+      "folderId": "folder-httpbin",
+      "method": "POST",
+      "url": "{{httpbin_url}}/anything",
+      "params": [
+        {
+          "id": "p-2",
+          "key": "trace",
+          "value": "apiforge",
+          "enabled": true
+        }
+      ],
+      "headers": [
+        {
+          "id": "h-5",
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "id": "h-6",
+          "key": "X-Client-Studio",
+          "value": "APIForge",
+          "enabled": true
+        }
+      ],
+      "auth": {
+        "type": "none"
+      },
+      "body": {
+        "mode": "json",
+        "raw": "{\n  \"environment\": \"development\",\n  \"check\": true\n}",
+        "formRows": []
+      },
+      "assertions": [
+        {
+          "id": "a-8",
+          "enabled": true,
+          "type": "status_equals",
+          "target": "status",
+          "expected": "200"
+        },
+        {
+          "id": "a-9",
+          "enabled": true,
+          "type": "json_equals",
+          "target": "$.args.trace",
+          "expected": "apiforge"
+        }
+      ],
+      "testScript": "expect status == 200",
+      "updatedAt": "2026-12-07T05:27:48.755Z"
+    }
+  ],
+  "createdAt": "2026-12-07T05:27:48.755Z",
+  "updatedAt": "2026-12-07T05:27:48.755Z"
+}
