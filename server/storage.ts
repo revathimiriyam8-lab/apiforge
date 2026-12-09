@@ -467,3 +467,238 @@ export function saveEnvironment(env: ApiEnvironment): ApiEnvironment {
   initStorage();
   const safeId = sanitizeId(env.id);
   const next: ApiEnvironment = {
+    ...env,
+    id: safeId,
+    updatedAt: new Date().toISOString(),
+  };
+  atomicWriteJson(safePath(DIRS.environments, `${safeId}.json`), next);
+  return next;
+}
+
+export function deleteEnvironment(id: string): boolean {
+  initStorage();
+  const safeId = sanitizeId(id);
+  const filePath = safePath(DIRS.environments, `${safeId}.json`);
+  if (fs.existsSync(filePath)) {
+    fs.unlinkSync(filePath);
+    return true;
+  }
+  return false;
+}
+
+// History
+export function listHistory(): HistoryEntry[] {
+  initStorage();
+  return readJsonSafe<HistoryEntry[]>(HISTORY_FILE, []);
+}
+
+export function appendHistory(entry: HistoryEntry): HistoryEntry[] {
+  initStorage();
+  const settings = getSettings();
+  const current = listHistory();
+  const next = [entry, ...current].slice(0, Math.max(10, Math.min(settings.maxHistoryEntries || 200, 1000)));
+  atomicWriteJson(HISTORY_FILE, next);
+  return next;
+}
+
+export function clearHistory(): void {
+  initStorage();
+  atomicWriteJson(HISTORY_FILE, []);
+}
+
+// Documentation
+export function getDocPage(collectionId: string): DocPage {
+  initStorage();
+  const safeId = sanitizeId(collectionId);
+  const filePath = safePath(DIRS.documentation, `${safeId}.json`);
+  return readJsonSafe<DocPage>(filePath, {
+    collectionId: safeId,
+    markdown: '',
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export function saveDocPage(collectionId: string, markdown: string): DocPage {
+  initStorage();
+  const safeId = sanitizeId(collectionId);
+  const page: DocPage = {
+    collectionId: safeId,
+    markdown,
+    updatedAt: new Date().toISOString(),
+  };
+  atomicWriteJson(safePath(DIRS.documentation, `${safeId}.json`), page);
+  return page;
+}
+
+// Mocks
+export function listMocks(): MockServerConfig[] {
+  initStorage();
+  return readJsonSafe<MockServerConfig[]>(MOCKS_FILE, []);
+}
+
+export function saveMocks(mocks: MockServerConfig[]): MockServerConfig[] {
+  initStorage();
+  const sanitized = mocks.map((m) => ({
+    ...m,
+    id: sanitizeId(m.id),
+    updatedAt: new Date().toISOString(),
+  }));
+  atomicWriteJson(MOCKS_FILE, sanitized);
+  return sanitized;
+}
+
+export function listMockLogs(serverId?: string): MockRequestLog[] {
+  initStorage();
+  const logs = readJsonSafe<MockRequestLog[]>(MOCK_LOGS_FILE, []);
+  return serverId ? logs.filter((l) => l.serverId === serverId) : logs;
+}
+
+export function appendMockLog(log: MockRequestLog): void {
+  initStorage();
+  const logs = readJsonSafe<MockRequestLog[]>(MOCK_LOGS_FILE, []);
+  const next = [log, ...logs].slice(0, 200);
+  atomicWriteJson(MOCK_LOGS_FILE, next);
+}
+
+export function clearMockLogs(serverId?: string): void {
+  initStorage();
+  if (!serverId) {
+    atomicWriteJson(MOCK_LOGS_FILE, []);
+    return;
+  }
+  const logs = readJsonSafe<MockRequestLog[]>(MOCK_LOGS_FILE, []);
+  atomicWriteJson(MOCK_LOGS_FILE, logs.filter((l) => l.serverId !== serverId));
+}
+
+// Settings
+export function getSettings(): ApiSettings {
+  initStorage();
+  const stored = readJsonSafe<Partial<ApiSettings>>(SETTINGS_FILE, {});
+  return { ...DEFAULT_SETTINGS, ...stored, projectDir: 'APIForgeProjects' };
+}
+
+export function saveSettings(partial: Partial<ApiSettings>): ApiSettings {
+  initStorage();
+  const current = getSettings();
+  const next: ApiSettings = {
+    ...current,
+    ...partial,
+    defaultTimeoutMs: Math.max(1000, Math.min(Number(partial.defaultTimeoutMs ?? current.defaultTimeoutMs) || 15000, 120000)),
+    maxRedirects: Math.max(0, Math.min(Number(partial.maxRedirects ?? current.maxRedirects) || 5, 15)),
+    maxHistoryEntries: Math.max(10, Math.min(Number(partial.maxHistoryEntries ?? current.maxHistoryEntries) || 200, 1000)),
+    projectDir: 'APIForgeProjects',
+  };
+  atomicWriteJson(SETTINGS_FILE, next);
+  return next;
+}
+
+// Backups
+export function listBackups(): BackupRecord[] {
+  initStorage();
+  const files = fs.readdirSync(DIRS.backups).filter((f) => f.endsWith('.json'));
+  return files
+    .map((filename) => {
+      const fp = safePath(DIRS.backups, filename);
+      const stat = fs.statSync(fp);
+      const parsed = readJsonSafe<{
+        createdAt?: string;
+        collections?: ApiCollection[];
+        environments?: ApiEnvironment[];
+        mocks?: MockServerConfig[];
+      }>(fp, {});
+      return {
+        id: filename.replace(/\.json$/, ''),
+        filename,
+        createdAt: parsed.createdAt || stat.mtime.toISOString(),
+        sizeBytes: stat.size,
+        collectionsCount: parsed.collections?.length ?? 0,
+        environmentsCount: parsed.environments?.length ?? 0,
+        mocksCount: parsed.mocks?.length ?? 0,
+      };
+    })
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export function createBackup(): BackupRecord {
+  initStorage();
+  const createdAt = new Date().toISOString();
+  const stamp = createdAt.replace(/[:.]/g, '-');
+  const id = sanitizeId(`backup-${stamp}`);
+  const filename = `${id}.json`;
+  const collections = listCollections();
+  const environments = listEnvironments();
+  const mocks = listMocks();
+  const settings = getSettings();
+
+  const snapshot = {
+    schema: 'apiforge-backup-v1',
+    createdAt,
+    collections,
+    environments,
+    mocks,
+    settings,
+  };
+  const fp = safePath(DIRS.backups, filename);
+  atomicWriteJson(fp, snapshot);
+  const stat = fs.statSync(fp);
+
+  return {
+    id,
+    filename,
+    createdAt,
+    sizeBytes: stat.size,
+    collectionsCount: collections.length,
+    environmentsCount: environments.length,
+    mocksCount: mocks.length,
+  };
+}
+
+export function restoreBackup(id: string): { collections: number; environments: number; mocks: number } {
+  initStorage();
+  const safeId = sanitizeId(id);
+  const fp = safePath(DIRS.backups, `${safeId}.json`);
+  if (!fs.existsSync(fp)) {
+    throw new Error('Backup file not found');
+  }
+  const snapshot = readJsonSafe<{
+    schema?: string;
+    collections?: ApiCollection[];
+    environments?: ApiEnvironment[];
+    mocks?: MockServerConfig[];
+    settings?: Partial<ApiSettings>;
+  }>(fp, {});
+
+  if (snapshot.schema !== 'apiforge-backup-v1') {
+    throw new Error('Invalid backup file schema');
+  }
+
+  const collections = Array.isArray(snapshot.collections) ? snapshot.collections : [];
+  const environments = Array.isArray(snapshot.environments) ? snapshot.environments : [];
+  const mocks = Array.isArray(snapshot.mocks) ? snapshot.mocks : [];
+
+  // Replace collection files cleanly
+  for (const f of fs.readdirSync(DIRS.collections).filter((x) => x.endsWith('.json'))) {
+    fs.unlinkSync(safePath(DIRS.collections, f));
+  }
+  for (const col of collections) {
+    saveCollection(col);
+  }
+
+  for (const f of fs.readdirSync(DIRS.environments).filter((x) => x.endsWith('.json'))) {
+    fs.unlinkSync(safePath(DIRS.environments, f));
+  }
+  for (const env of environments) {
+    saveEnvironment(env);
+  }
+
+  saveMocks(mocks);
+  if (snapshot.settings) {
+    saveSettings(snapshot.settings);
+  }
+
+  return {
+    collections: collections.length,
+    environments: environments.length,
+    mocks: mocks.length,
+  };
+}
