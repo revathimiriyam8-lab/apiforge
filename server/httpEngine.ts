@@ -280,3 +280,285 @@ function sendSingleHttpRequest(
     const agent = isHttps
       ? new https.Agent({
           rejectUnauthorized: verifyTls,
+          keepAlive: false,
+        })
+      : undefined;
+
+    const req = transport.request(
+      {
+        protocol: targetUrl.protocol,
+        hostname: targetUrl.hostname,
+        port: targetUrl.port || (isHttps ? 443 : 80),
+        path: `${targetUrl.pathname}${targetUrl.search}`,
+        method,
+        headers: reqHeaders,
+        agent,
+        timeout: timeoutMs,
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        let totalBytes = 0;
+
+        res.on('data', (chunk: Buffer) => {
+          totalBytes += chunk.length;
+          if (totalBytes > MAX_RESPONSE_BYTES) {
+            req.destroy();
+            reject(
+              Object.assign(new Error(`Response exceeded ${MAX_RESPONSE_BYTES / (1024 * 1024)} MB safety limit.`), {
+                category: 'application',
+              })
+            );
+            return;
+          }
+          chunks.push(chunk);
+        });
+
+        res.on('end', () => {
+          const outHeaders: Record<string, string> = {};
+          for (const [k, v] of Object.entries(res.headers)) {
+            if (Array.isArray(v)) outHeaders[k] = v.join(', ');
+            else if (typeof v === 'string') outHeaders[k] = v;
+          }
+          resolve({
+            status: res.statusCode ?? 0,
+            statusText: res.statusMessage || '',
+            headers: outHeaders,
+            bodyBuffer: Buffer.concat(chunks),
+          });
+        });
+
+        res.on('error', (err) => reject(err));
+      }
+    );
+
+    const onAbort = () => {
+      req.destroy();
+      reject(Object.assign(new Error('Request cancelled by user.'), { category: 'cancelled' }));
+    };
+
+    if (signal.aborted) {
+      onAbort();
+      return;
+    }
+    signal.addEventListener('abort', onAbort, { once: true });
+
+    req.on('timeout', () => {
+      req.destroy();
+      reject(Object.assign(new Error(`Request timed out after ${timeoutMs} ms.`), { category: 'timeout' }));
+    });
+
+    req.on('error', (err: NodeJS.ErrnoException) => {
+      signal.removeEventListener('abort', onAbort);
+      const code = err.code || '';
+      if (
+        code.includes('CERT') ||
+        code.includes('TLS') ||
+        code.includes('SSL') ||
+        code === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' ||
+        code === 'DEPTH_ZERO_SELF_SIGNED_CERT'
+      ) {
+        reject(
+          Object.assign(new Error(`TLS certificate verification failed (${code}): ${err.message}`), {
+            category: 'tls',
+          })
+        );
+        return;
+      }
+      reject(
+        Object.assign(new Error(`Network connection failed (${code || 'NETWORK'}): ${err.message}`), {
+          category: 'connection',
+        })
+      );
+    });
+
+    req.on('close', () => {
+      signal.removeEventListener('abort', onAbort);
+      agent?.destroy();
+    });
+
+    if (bodyBuffer && bodyBuffer.length > 0) {
+      req.write(bodyBuffer);
+    }
+    req.end();
+  });
+}
+
+export async function executeHttpRequest(payload: ExecuteRequestPayload): Promise<ExecuteResponsePayload> {
+  const start = performance.now();
+  const method = payload.method;
+
+  if (!ALLOWED_METHODS.has(method)) {
+    return {
+      ok: false,
+      targetType: 'external',
+      finalUrl: payload.url,
+      status: null,
+      statusText: 'Invalid Method',
+      durationMs: Math.round(performance.now() - start),
+      sizeBytes: 0,
+      headers: {},
+      contentType: '',
+      body: '',
+      errorCategory: 'invalid_request',
+      errorMessage: `Unsupported HTTP method: ${method}`,
+    };
+  }
+
+  let finalUrl: string;
+  try {
+    finalUrl = buildFinalUrl(payload.url, payload.params, payload.auth);
+  } catch (err) {
+    return {
+      ok: false,
+      targetType: 'external',
+      finalUrl: payload.url,
+      status: null,
+      statusText: 'Invalid URL',
+      durationMs: Math.round(performance.now() - start),
+      sizeBytes: 0,
+      headers: {},
+      contentType: '',
+      body: '',
+      errorCategory: 'invalid_request',
+      errorMessage: err instanceof Error ? err.message : 'Invalid URL',
+    };
+  }
+
+  const { headers, bodyBuffer } = buildHeadersAndBody(payload);
+
+  // Isolated Local Mock Server path — handled directly in-process without opening loopback sockets
+  if (finalUrl.startsWith('/mock-server/')) {
+    const controller = new AbortController();
+    inFlightRequests.set(payload.requestId, controller);
+    try {
+      const mockResult = await dispatchMockRequest({
+        method,
+        fullMockPath: finalUrl,
+        headers,
+        body: bodyBuffer ? bodyBuffer.toString('utf8') : '',
+        signal: controller.signal,
+      });
+      return {
+        ok: mockResult.status >= 200 && mockResult.status < 400,
+        targetType: 'mock',
+        finalUrl,
+        status: mockResult.status,
+        statusText: mockResult.statusText,
+        durationMs: mockResult.durationMs,
+        sizeBytes: Buffer.byteLength(mockResult.body, 'utf8'),
+        headers: mockResult.headers,
+        contentType: mockResult.headers['content-type'] || 'application/json',
+        body: mockResult.body,
+        errorCategory: mockResult.status >= 400 ? 'http_error' : undefined,
+      };
+    } catch (err) {
+      const category = (err as { category?: ExecuteResponsePayload['errorCategory'] })?.category || 'application';
+      return {
+        ok: false,
+        targetType: 'mock',
+        finalUrl,
+        status: null,
+        statusText: category === 'cancelled' ? 'Cancelled' : 'Mock Error',
+        durationMs: Math.round(performance.now() - start),
+        sizeBytes: 0,
+        headers: {},
+        contentType: '',
+        body: '',
+        errorCategory: category,
+        errorMessage: err instanceof Error ? err.message : 'Mock execution error',
+      };
+    } finally {
+      inFlightRequests.delete(payload.requestId);
+    }
+  }
+
+  // Real External HTTP Request
+  const controller = new AbortController();
+  inFlightRequests.set(payload.requestId, controller);
+  const timeoutMs = Math.max(1000, Math.min(payload.timeoutMs || 15000, 120000));
+  const maxRedirects = payload.followRedirects ? Math.max(0, Math.min(payload.maxRedirects ?? 5, 15)) : 0;
+  const verifyTls = payload.verifyTls !== false;
+
+  try {
+    let currentUrl = await assertSafeExternalUrl(finalUrl);
+    let currentMethod: HttpMethod = method;
+    let currentBody = bodyBuffer;
+    let redirectCount = 0;
+
+    let response = await sendSingleHttpRequest(
+      currentUrl,
+      currentMethod,
+      headers,
+      currentBody,
+      timeoutMs,
+      verifyTls,
+      controller.signal
+    );
+
+    while (
+      payload.followRedirects &&
+      redirectCount < maxRedirects &&
+      [301, 302, 303, 307, 308].includes(response.status) &&
+      response.headers['location']
+    ) {
+      const nextUrlStr = new URL(response.headers['location'], currentUrl).toString();
+      currentUrl = await assertSafeExternalUrl(nextUrlStr);
+      redirectCount += 1;
+      if (response.status === 303 || ((response.status === 301 || response.status === 302) && currentMethod === 'POST')) {
+        currentMethod = 'GET';
+        currentBody = undefined;
+      }
+      response = await sendSingleHttpRequest(
+        currentUrl,
+        currentMethod,
+        headers,
+        currentBody,
+        timeoutMs,
+        verifyTls,
+        controller.signal
+      );
+    }
+
+    const durationMs = Math.round(performance.now() - start);
+    const contentType = response.headers['content-type'] || 'text/plain';
+    const isImage = isRasterImageContentType(contentType);
+    const bodyString = isImage ? response.bodyBuffer.toString('base64') : response.bodyBuffer.toString('utf8');
+
+    return {
+      ok: response.status >= 200 && response.status < 400,
+      targetType: 'external',
+      finalUrl: currentUrl.toString(),
+      status: response.status,
+      statusText: response.statusText || http.STATUS_CODES[response.status] || '',
+      durationMs,
+      sizeBytes: response.bodyBuffer.length,
+      headers: response.headers,
+      contentType,
+      body: bodyString,
+      isBase64: isImage,
+      redirected: redirectCount > 0,
+      redirectCount,
+      errorCategory: response.status >= 400 ? 'http_error' : undefined,
+      tlsWarning: !verifyTls && currentUrl.protocol === 'https:',
+    };
+  } catch (err) {
+    const durationMs = Math.round(performance.now() - start);
+    const category = (err as { category?: ExecuteResponsePayload['errorCategory'] })?.category || 'application';
+    return {
+      ok: false,
+      targetType: 'external',
+      finalUrl,
+      status: null,
+      statusText: category === 'cancelled' ? 'Cancelled' : 'Request Failed',
+      durationMs,
+      sizeBytes: 0,
+      headers: {},
+      contentType: '',
+      body: '',
+      errorCategory: category,
+      errorMessage: err instanceof Error ? err.message : 'Unexpected HTTP execution error',
+    };
+  } finally {
+    inFlightRequests.delete(payload.requestId);
+  }
+}
