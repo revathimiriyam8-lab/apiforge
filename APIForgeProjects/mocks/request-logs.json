@@ -1,0 +1,90 @@
+[
+  {
+    "id": "mlog-1796626867985-888376",
+    "serverId": "demo-commerce",
+    "timestamp": "2026-12-07T07:01:07.985608Z",
+    "method": "GET",
+    "path": "/health",
+    "query": {},
+    "headers": {
+      "Host": "127.0.0.1:5055",
+      "Accept": "*/*",
+      "Accept-Encoding": "gzip, deflate",
+      "Connection": "keep-alive",
+      "User-Agent": "APIForge-Studio/2.0 (Python-HTTPX)"
+    },
+    "body": "",
+    "matchedRouteId": "mr-1",
+    "matchedRouteName": "Health Check",
+    "statusCode": 200,
+    "durationMs": 26
+  },
+  {
+    "id": "mlog-1796626867880-3d19f2",
+    "serverId": "demo-commerce",
+    "timestamp": "2026-12-07T07:01:07.880606Z",
+    "method": "GET",
+    "path": "/health",
+    "query": {},
+    "headers": {
+      "Accept": "*/*",
+      "Accept-Encoding": "gzip, deflate",
+      "Connection": "keep-alive",
+      "User-Agent": "python-httpx/0.28.1",
+      "Host": "127.0.0.1:5055"
+    },
+    "body": "",
+    "matchedRouteId": "mr-1",
+    "matchedRouteName": "Health Check",
+    "statusCode": 200,
+    "durationMs": 27
+  },
+  {
+    "id": "mlog-1796626851938-8q3c8",
+    "serverId": "demo-commerce",
+    "timestamp": "2026-12-07T07:00:51.938Z",
+    "method": "GET",
+    "path": "/users/77",
+    "query": {},
+    "headers": {
+      "Authorization": "[REDACTED]"
+    },
+    "body": "",
+    "matchedRouteId": "mr-3",
+    "matchedRouteName": "Get Account by ID",
+    "statusCode": 200,
+    "durationMs": 31
+  },
+  {
+    "id": "mlog-1796622960179-plkef",
+    "serverId": "demo-commerce",
+    "timestamp": "2026-12-07T05:56:00.179Z",
+    "method": "GET",
+    "path": "/users/77",
+    "query": {},
+    "headers": {
+      "Authorization": "[REDACTED]"
+    },
+    "body": "",
+    "matchedRouteId": "mr-3",
+    "matchedRouteName": "Get Account by ID",
+    "statusCode": 200,
+    "durationMs": 31
+  },
+  {
+    "id": "mlog-1796621268790-hu1sz",
+    "serverId": "demo-commerce",
+    "timestamp": "2026-12-07T05:27:48.790Z",
+    "method": "GET",
+    "path": "/users/77",
+    "query": {},
+    "headers": {
+      "Authorization": "[REDACTED]"
+    },
+    "body": "",
+    "matchedRouteId": "mr-3",
+    "matchedRouteName": "Get Account by ID",
+    "statusCode": 200,
+    "durationMs": 32
+  }
+]
