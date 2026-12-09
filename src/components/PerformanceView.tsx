@@ -192,3 +192,196 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({
               <div className="h-44 flex items-end gap-1.5 pt-4 pb-2 px-2 bg-[#F8F7F5] dark:bg-[#222027] rounded border border-[#ECE9EF] dark:border-[#383440]">
                 {recentPoints.map((pt) => {
                   const pct = Math.max(4, Math.round((pt.durationMs / maxChartMs) * 100));
+                  const barColor =
+                    pt.statusCode && pt.statusCode >= 200 && pt.statusCode < 300
+                      ? 'bg-[#7253A6] dark:bg-[#C9B8E8]'
+                      : 'bg-[#C44D64] dark:bg-[#DDBBCB]';
+                  return (
+                    <div
+                      key={pt.id}
+                      className="flex-1 h-full flex flex-col justify-end group relative"
+                      title={`${pt.method} ${pt.resolvedUrl} — ${pt.statusCode ?? 'ERR'} (${pt.durationMs} ms)`}
+                    >
+                      <div className={`w-full rounded-t-xs transition-all ${barColor}`} style={{ height: `${pct}%` }} />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="lg:col-span-4 p-4 rounded-md border border-[#E3DEE9] dark:border-[#383440] bg-white dark:bg-[#2C2933] space-y-3">
+            <h2 className="text-xs font-semibold">Status Distribution</h2>
+            <div className="space-y-2.5 text-xs">
+              {[
+                { label: '2xx Success', count: metrics.dist.s2xx, color: 'bg-[#2D8A62] dark:bg-[#6FD1A3]' },
+                { label: '3xx Redirect', count: metrics.dist.s3xx, color: 'bg-[#7253A6] dark:bg-[#C9B8E8]' },
+                { label: '4xx Client Error', count: metrics.dist.s4xx, color: 'bg-[#B4691E] dark:bg-[#E6B472]' },
+                { label: '5xx Server Error', count: metrics.dist.s5xx, color: 'bg-[#B83B57] dark:bg-[#F09BB0]' },
+                { label: 'Network / Blocked', count: metrics.dist.err, color: 'bg-[#8A8296]' },
+              ].map((row) => {
+                const width = metrics.total > 0 ? Math.round((row.count / metrics.total) * 100) : 0;
+                return (
+                  <div key={row.label} className="space-y-1">
+                    <div className="flex justify-between font-mono text-[11px] tabular-nums">
+                      <span className="font-sans text-[#4C4657] dark:text-[#CFC9DA]">{row.label}</span>
+                      <span>
+                        {row.count} ({width}%)
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full rounded bg-[#ECE9EF] dark:bg-[#383440] overflow-hidden">
+                      <div className={`h-full ${row.color}`} style={{ width: `${width}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Bounded Sequential Request Runner */}
+        <div className="p-4 rounded-md border border-[#E3DEE9] dark:border-[#383440] bg-white dark:bg-[#2C2933] space-y-4">
+          <div>
+            <h2 className="text-sm font-semibold">Sequential Latency Runner</h2>
+            <p className="text-xs text-[#625C6D] dark:text-[#A49CB2]">
+              Execute one endpoint sequentially (max 20 runs, minimum 100ms delay) to measure response stability without generating load traffic.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="flex-1 min-w-[240px] space-y-1">
+              <label className="text-xs font-medium">Saved Endpoint</label>
+              <select
+                value={selectedKey}
+                onChange={(e) => setSelectedKey(e.target.value)}
+                disabled={running}
+                className="w-full px-3 py-1.5 text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] bg-[#F8F7F5] dark:bg-[#25232A]"
+              >
+                {allRequests.map((item) => (
+                  <option key={`${item.collectionId}:${item.request.id}`} value={`${item.collectionId}:${item.request.id}`}>
+                    [{item.request.method}] {item.collectionName} / {item.request.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="w-28 space-y-1">
+              <label className="text-xs font-medium">Runs (2–20)</label>
+              <input
+                type="number"
+                min={2}
+                max={20}
+                value={iterations}
+                disabled={running}
+                onChange={(e) => setIterations(Math.max(2, Math.min(20, Number(e.target.value) || 5)))}
+                className="w-full px-2.5 py-1.5 font-mono text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] bg-[#F8F7F5] dark:bg-[#25232A]"
+              />
+            </div>
+
+            <div className="w-32 space-y-1">
+              <label className="text-xs font-medium">Delay (ms)</label>
+              <input
+                type="number"
+                min={100}
+                max={2000}
+                step={50}
+                value={delayMs}
+                disabled={running}
+                onChange={(e) => setDelayMs(Math.max(100, Math.min(2000, Number(e.target.value) || 250)))}
+                className="w-full px-2.5 py-1.5 font-mono text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] bg-[#F8F7F5] dark:bg-[#25232A]"
+              />
+            </div>
+
+            {running ? (
+              <button
+                type="button"
+                onClick={() => {
+                  stopFlagRef.current = true;
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded bg-[#B83B57] text-white cursor-pointer"
+              >
+                <Square className="w-3.5 h-3.5 fill-current" />
+                Stop Run
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={!selectedKey}
+                onClick={() => void runSequentialTest()}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded bg-[#7253A6] hover:bg-[#614492] text-white cursor-pointer"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                Run Sequential Test
+              </button>
+            )}
+          </div>
+
+          {samples.length > 0 && (
+            <div className="border border-[#ECE9EF] dark:border-[#383440] rounded overflow-hidden">
+              <table className="w-full text-xs border-collapse">
+                <thead>
+                  <tr className="bg-[#F8F7F5] dark:bg-[#25232A] text-left text-[#625C6D] dark:text-[#A49CB2]">
+                    <th className="py-1.5 px-3 font-medium">Run #</th>
+                    <th className="py-1.5 px-3 font-medium">Status</th>
+                    <th className="py-1.5 px-3 font-medium text-right">Duration</th>
+                    <th className="py-1.5 px-3 font-medium text-right">Size</th>
+                    <th className="py-1.5 px-3 font-medium">Notes</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#ECE9EF] dark:divide-[#383440] font-mono tabular-nums">
+                  {samples.map((s) => (
+                    <tr key={s.iteration}>
+                      <td className="py-1.5 px-3">#{s.iteration}</td>
+                      <td className={`py-1.5 px-3 ${s.ok ? 'text-[#2D8A62] dark:text-[#6FD1A3]' : 'text-[#B83B57] dark:text-[#F09BB0]'}`}>
+                        {s.status ?? 'ERR'}
+                      </td>
+                      <td className="py-1.5 px-3 text-right">{s.durationMs} ms</td>
+                      <td className="py-1.5 px-3 text-right">{formatBytes(s.sizeBytes)}</td>
+                      <td className="py-1.5 px-3 font-sans text-[#625C6D] dark:text-[#A49CB2]">{s.error || 'Completed'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* Recorded History Log */}
+        {history.length > 0 && (
+          <div className="space-y-2">
+            <h2 className="text-sm font-semibold">Recent Request Telemetry</h2>
+            <div className="border border-[#E3DEE9] dark:border-[#383440] rounded-md bg-white dark:bg-[#2C2933] overflow-x-auto">
+              <table className="w-full text-xs border-collapse">
+                <thead>
+                  <tr className="bg-[#F8F7F5] dark:bg-[#25232A] text-left text-[#625C6D] dark:text-[#A49CB2] border-b border-[#ECE9EF] dark:border-[#383440]">
+                    <th className="py-2 px-3 font-medium">Time</th>
+                    <th className="py-2 px-3 font-medium">Method</th>
+                    <th className="py-2 px-3 font-medium">URL</th>
+                    <th className="py-2 px-3 font-medium text-right">Status</th>
+                    <th className="py-2 px-3 font-medium text-right">Duration</th>
+                    <th className="py-2 px-3 font-medium text-right">Size</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#ECE9EF] dark:divide-[#383440]">
+                  {history.slice(0, 20).map((h) => (
+                    <tr key={h.id}>
+                      <td className="py-2 px-3 font-mono text-[11px] text-[#7A7385] whitespace-nowrap">
+                        {new Date(h.timestamp).toLocaleTimeString()}
+                      </td>
+                      <td className={`py-2 px-3 font-mono font-semibold ${methodTextClass(h.method)}`}>{h.method}</td>
+                      <td className="py-2 px-3 font-mono truncate max-w-md">{h.resolvedUrl || h.url}</td>
+                      <td className="py-2 px-3 text-right font-mono tabular-nums">{h.statusCode ?? 'ERR'}</td>
+                      <td className="py-2 px-3 text-right font-mono tabular-nums">{h.durationMs} ms</td>
+                      <td className="py-2 px-3 text-right font-mono tabular-nums">{formatBytes(h.sizeBytes)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+        </div>
+      </div>
+    </div>
+  );
+};
