@@ -1,0 +1,77 @@
+[
+  {
+    "id": "demo-commerce",
+    "name": "Commerce Sandbox Mock",
+    "description": "Isolated local mock endpoints for testing account lookups and order creation offline.",
+    "running": true,
+    "routes": [
+      {
+        "id": "mr-1",
+        "name": "Health Check",
+        "method": "GET",
+        "path": "/health",
+        "statusCode": 200,
+        "delayMs": 25,
+        "headers": [
+          {
+            "id": "mrh-1",
+            "key": "X-Mock-Service",
+            "value": "demo-commerce",
+            "enabled": true
+          }
+        ],
+        "body": "{\n  \"status\": \"ok\",\n  \"isolated\": true,\n  \"service\": \"Commerce Sandbox Mock\"\n}",
+        "enabled": true
+      },
+      {
+        "id": "mr-2",
+        "name": "List Accounts",
+        "method": "GET",
+        "path": "/users",
+        "statusCode": 200,
+        "delayMs": 40,
+        "headers": [
+          {
+            "id": "mrh-2",
+            "key": "Cache-Control",
+            "value": "no-store",
+            "enabled": true
+          }
+        ],
+        "body": "{\n  \"data\": [\n    {\n      \"id\": 101,\n      \"name\": \"Elena Rostova\",\n      \"role\": \"engineer\",\n      \"active\": true\n    },\n    {\n      \"id\": 102,\n      \"name\": \"Marcus Vance\",\n      \"role\": \"architect\",\n      \"active\": true\n    },\n    {\n      \"id\": 103,\n      \"name\": \"Priya Nair\",\n      \"role\": \"qa-lead\",\n      \"active\": true\n    }\n  ],\n  \"meta\": {\n    \"total\": 3,\n    \"source\": \"local-mock\"\n  }\n}",
+        "enabled": true
+      },
+      {
+        "id": "mr-3",
+        "name": "Get Account by ID",
+        "method": "GET",
+        "path": "/users/:id",
+        "statusCode": 200,
+        "delayMs": 30,
+        "headers": [],
+        "body": "{\n  \"id\": \"{{$param.id}}\",\n  \"name\": \"Account {{$param.id}}\",\n  \"role\": \"engineer\",\n  \"permissions\": [\n    \"read:orders\",\n    \"write:webhooks\"\n  ]\n}",
+        "enabled": true
+      },
+      {
+        "id": "mr-4",
+        "name": "Create Order",
+        "method": "POST",
+        "path": "/orders",
+        "statusCode": 201,
+        "delayMs": 60,
+        "headers": [
+          {
+            "id": "mrh-4",
+            "key": "X-Order-Pipeline",
+            "value": "sandbox",
+            "enabled": true
+          }
+        ],
+        "body": "{\n  \"orderId\": \"ord_local_88421\",\n  \"state\": \"accepted\",\n  \"estimatedDispatchHours\": 24\n}",
+        "enabled": true
+      }
+    ],
+    "createdAt": "2026-12-07T05:27:48.757Z",
+    "updatedAt": "2026-12-07T05:27:48.757Z"
+  }
+]
