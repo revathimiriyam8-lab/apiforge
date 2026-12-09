@@ -162,3 +162,168 @@ export const EnvironmentModal: React.FC<EnvironmentModalProps> = ({
 
           {/* Right variable editor */}
           {draft ? (
+            <div className="flex-1 flex flex-col min-w-0 p-4 space-y-4 overflow-y-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-medium">Environment Name</label>
+                  <input
+                    value={draft.name}
+                    onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                    className="w-full px-3 py-1.5 text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] bg-[#F8F7F5] dark:bg-[#2D2A33] focus:outline-none focus:border-[#7253A6]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-medium">Base URL (<code className="font-mono">{'{{base_url}}'}</code>)</label>
+                  <input
+                    value={draft.baseUrl}
+                    onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })}
+                    className="w-full px-3 py-1.5 font-mono text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] bg-[#F8F7F5] dark:bg-[#2D2A33] focus:outline-none focus:border-[#7253A6]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-semibold">Variables</div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setRevealSecrets((v) => !v)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] hover:bg-[#ECE9EF] dark:hover:bg-[#35323D] cursor-pointer"
+                  >
+                    {revealSecrets ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                    {revealSecrets ? 'Mask secrets' : 'Reveal secrets'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleAddVar}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] hover:bg-[#ECE9EF] dark:hover:bg-[#35323D] cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" />
+                    Add variable
+                  </button>
+                </div>
+              </div>
+
+              <div className="border border-[#ECE9EF] dark:border-[#383440] rounded overflow-x-auto">
+                <table className="w-full text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-[#F8F7F5] dark:bg-[#2A2730] text-[#625C6D] dark:text-[#A49CB2] text-left border-b border-[#ECE9EF] dark:border-[#383440]">
+                      <th className="w-9 py-2 px-2 text-center font-medium">On</th>
+                      <th className="py-2 px-2.5 font-medium">Key</th>
+                      <th className="py-2 px-2.5 font-medium">Value</th>
+                      <th className="w-16 py-2 px-2 text-center font-medium">Secret</th>
+                      <th className="w-9 py-2 px-2" />
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#ECE9EF] dark:divide-[#35313E]">
+                    {draft.variables.map((v) => (
+                      <tr key={v.id} className="hover:bg-[#F8F7F5] dark:hover:bg-[#2D2A33]">
+                        <td className="py-1.5 px-2 text-center">
+                          <input
+                            type="checkbox"
+                            checked={v.enabled}
+                            onChange={(e) =>
+                              setDraft({
+                                ...draft,
+                                variables: draft.variables.map((row) =>
+                                  row.id === v.id ? { ...row, enabled: e.target.checked } : row
+                                ),
+                              })
+                            }
+                            className="accent-[#7253A6]"
+                          />
+                        </td>
+                        <td className="py-1.5 px-2">
+                          <input
+                            value={v.key}
+                            onChange={(e) =>
+                              setDraft({
+                                ...draft,
+                                variables: draft.variables.map((row) =>
+                                  row.id === v.id ? { ...row, key: e.target.value } : row
+                                ),
+                              })
+                            }
+                            placeholder="variable_name"
+                            className="w-full px-2 py-1 font-mono text-xs rounded bg-transparent border border-transparent focus:border-[#7253A6] focus:outline-none"
+                          />
+                        </td>
+                        <td className="py-1.5 px-2">
+                          <input
+                            type={v.secret && !revealSecrets ? 'password' : 'text'}
+                            value={v.value}
+                            onChange={(e) =>
+                              setDraft({
+                                ...draft,
+                                variables: draft.variables.map((row) =>
+                                  row.id === v.id ? { ...row, value: e.target.value } : row
+                                ),
+                              })
+                            }
+                            placeholder="Value"
+                            className="w-full px-2 py-1 font-mono text-xs rounded bg-transparent border border-transparent focus:border-[#7253A6] focus:outline-none"
+                          />
+                        </td>
+                        <td className="py-1.5 px-2 text-center">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDraft({
+                                ...draft,
+                                variables: draft.variables.map((row) =>
+                                  row.id === v.id ? { ...row, secret: !row.secret } : row
+                                ),
+                              })
+                            }
+                            className={`p-1 rounded cursor-pointer ${
+                              v.secret
+                                ? 'text-[#7253A6] dark:text-[#C9B8E8] bg-[#7253A6]/12'
+                                : 'text-[#8A8296] hover:text-[#25232A] dark:hover:text-[#F8F7F5]'
+                            }`}
+                            title="Mark as local secret (masked & excluded from default exports)"
+                          >
+                            <Lock className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                        <td className="py-1.5 px-2 text-right">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDraft({ ...draft, variables: draft.variables.filter((row) => row.id !== v.id) })
+                            }
+                            className="p-1 text-[#8A8296] hover:text-[#B83B57] cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="mt-auto pt-3 border-t border-[#ECE9EF] dark:border-[#383440] flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => onSelectEnv(draft.id)}
+                  className="px-3 py-1.5 text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] hover:bg-[#ECE9EF] dark:hover:bg-[#35323D] cursor-pointer"
+                >
+                  Set as Active Environment
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={handleSave}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded bg-[#7253A6] hover:bg-[#614492] text-white cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  {saving ? 'Saving...' : 'Save Environment'}
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+};
