@@ -290,3 +290,295 @@ export const MockServerView: React.FC<MockServerViewProps> = ({
                 </div>
                 <div className="flex-1 overflow-y-auto p-2 space-y-1">
                   {activeServer.routes.map((route) => {
+                    const sel = activeRoute?.id === route.id;
+                    return (
+                      <div
+                        key={route.id}
+                        onClick={() => setSelectedRouteId(route.id)}
+                        className={`p-2 rounded cursor-pointer text-xs border ${
+                          sel
+                            ? 'border-[#7253A6] dark:border-[#C9B8E8] bg-[#F8F7F5] dark:bg-[#2E2B36]'
+                            : 'border-transparent hover:bg-[#F8F7F5] dark:hover:bg-[#2C2933]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`font-mono font-semibold ${methodTextClass(route.method)}`}>
+                            {route.method}
+                          </span>
+                          <span className="font-mono text-[11px] tabular-nums text-[#7A7385]">
+                            {route.statusCode} · {route.delayMs}ms
+                          </span>
+                        </div>
+                        <div className="mt-0.5 font-mono truncate text-[#25232A] dark:text-[#F8F7F5]">{route.path}</div>
+                        <div className="text-[11px] text-[#7A7385] dark:text-[#9890A6] truncate">{route.name}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Route editor */}
+              {activeRoute ? (
+                <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={activeRoute.enabled}
+                        onChange={(e) => updateRouteLocal({ enabled: e.target.checked })}
+                        className="accent-[#7253A6]"
+                      />
+                      <input
+                        value={activeRoute.name}
+                        onChange={(e) => updateRouteLocal({ name: e.target.value })}
+                        className="text-sm font-semibold bg-transparent border-b border-transparent focus:border-[#7253A6] focus:outline-none"
+                      />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const samplePath = activeRoute.path.replace(/:([a-zA-Z0-9_]+)/g, '42');
+                          const querySuffix = activeRoute.matchQueryKey
+                            ? `?${encodeURIComponent(activeRoute.matchQueryKey)}=${encodeURIComponent(activeRoute.matchQueryValue || 'sample')}`
+                            : '';
+                          onTestRouteInWorkbench(
+                            activeRoute.method,
+                            `/mock-server/${activeServer.id}${samplePath.startsWith('/') ? samplePath : `/${samplePath}`}${querySuffix}`,
+                            `Mock: ${activeRoute.name}`
+                          );
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded bg-[#7253A6] hover:bg-[#614492] text-white cursor-pointer whitespace-nowrap"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        Try in Workbench
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextRoutes = activeServer.routes.filter((r) => r.id !== activeRoute.id);
+                          void updateServer(activeServer.id, (s) => ({ ...s, routes: nextRoutes }));
+                          setSelectedRouteId(nextRoutes[0]?.id || '');
+                        }}
+                        className="p-1.5 rounded border border-[#DDD7E4] dark:border-[#413D4B] text-[#B83B57] cursor-pointer"
+                        title="Delete route"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                    <div className="sm:col-span-2 space-y-1">
+                      <label className="text-xs font-medium">Method</label>
+                      <select
+                        value={activeRoute.method}
+                        onChange={(e) => updateRouteLocal({ method: e.target.value as HttpMethod })}
+                        className="w-full px-2.5 py-1.5 font-mono text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] bg-white dark:bg-[#2D2A33]"
+                      >
+                        {METHODS.map((m) => (
+                          <option key={m} value={m}>
+                            {m}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="sm:col-span-6 space-y-1">
+                      <label className="text-xs font-medium">Route Path (supports :param)</label>
+                      <input
+                        value={activeRoute.path}
+                        onChange={(e) => updateRouteLocal({ path: e.target.value })}
+                        placeholder="/users/:id"
+                        className="w-full px-3 py-1.5 font-mono text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] bg-white dark:bg-[#2D2A33]"
+                      />
+                    </div>
+                    <div className="sm:col-span-2 space-y-1">
+                      <label className="text-xs font-medium">Status Code</label>
+                      <input
+                        type="number"
+                        min={100}
+                        max={599}
+                        value={activeRoute.statusCode}
+                        onChange={(e) => updateRouteLocal({ statusCode: Number(e.target.value) || 200 })}
+                        className="w-full px-2.5 py-1.5 font-mono text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] bg-white dark:bg-[#2D2A33]"
+                      />
+                    </div>
+                    <div className="sm:col-span-2 space-y-1">
+                      <label className="text-xs font-medium">Delay (ms)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={3000}
+                        value={activeRoute.delayMs}
+                        onChange={(e) => updateRouteLocal({ delayMs: Math.min(3000, Math.max(0, Number(e.target.value) || 0)) })}
+                        className="w-full px-2.5 py-1.5 font-mono text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] bg-white dark:bg-[#2D2A33]"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Optional request matching */}
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 p-3 rounded border border-[#ECE9EF] dark:border-[#383440] bg-white dark:bg-[#2A2730]">
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-[#625C6D] dark:text-[#A49CB2]">Match Query Key</label>
+                      <input
+                        value={activeRoute.matchQueryKey || ''}
+                        onChange={(e) => updateRouteLocal({ matchQueryKey: e.target.value })}
+                        placeholder="Optional (e.g. role)"
+                        className="w-full px-2 py-1 font-mono text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] bg-[#F8F7F5] dark:bg-[#25232A]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-[#625C6D] dark:text-[#A49CB2]">Match Query Value</label>
+                      <input
+                        value={activeRoute.matchQueryValue || ''}
+                        onChange={(e) => updateRouteLocal({ matchQueryValue: e.target.value })}
+                        placeholder="Optional"
+                        className="w-full px-2 py-1 font-mono text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] bg-[#F8F7F5] dark:bg-[#25232A]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-[#625C6D] dark:text-[#A49CB2]">Match Header Key</label>
+                      <input
+                        value={activeRoute.matchHeaderKey || ''}
+                        onChange={(e) => updateRouteLocal({ matchHeaderKey: e.target.value })}
+                        placeholder="Optional"
+                        className="w-full px-2 py-1 font-mono text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] bg-[#F8F7F5] dark:bg-[#25232A]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-[#625C6D] dark:text-[#A49CB2]">Match Header Value</label>
+                      <input
+                        value={activeRoute.matchHeaderValue || ''}
+                        onChange={(e) => updateRouteLocal({ matchHeaderValue: e.target.value })}
+                        placeholder="Optional"
+                        className="w-full px-2 py-1 font-mono text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] bg-[#F8F7F5] dark:bg-[#25232A]"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Response headers */}
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-semibold">Response Headers</div>
+                    <KeyValueTable
+                      rows={activeRoute.headers || []}
+                      onChange={(headers) => updateRouteLocal({ headers })}
+                      keyPlaceholder="Header name"
+                      valuePlaceholder="Header value"
+                      validateHeaderNames
+                      showDescription={false}
+                    />
+                  </div>
+
+                  {/* JSON Response body */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold">Response Body (JSON)</label>
+                      <span className="text-[11px] text-[#6E667A] dark:text-[#9890A6] font-mono">
+                        Template tokens: {'{{$param.id}}'} · {'{{$query.key}}'}
+                      </span>
+                    </div>
+                    <textarea
+                      value={activeRoute.body}
+                      onChange={(e) => updateRouteLocal({ body: e.target.value })}
+                      rows={10}
+                      spellCheck={false}
+                      className="w-full p-3 font-mono text-xs leading-relaxed rounded border border-[#DDD7E4] dark:border-[#413D4B] bg-white dark:bg-[#1E1C22] focus:outline-none focus:border-[#7253A6]"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-2 text-[11px] text-[#6E667A] dark:text-[#9890A6]">
+                    <Save className="w-3.5 h-3.5" />
+                    Changes persist automatically to <span className="font-mono">APIForgeProjects/mocks/mocks.json</span>.
+                  </div>
+                </div>
+              ) : (
+                <div className="flex-1 flex items-center justify-center text-xs text-[#7A7385]">
+                  Select or add a mock route to configure its response.
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex-1 overflow-y-auto p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="text-xs text-[#625C6D] dark:text-[#A49CB2]">
+                  Inspect requests dispatched to <span className="font-mono">/mock-server/{activeServer.id}/*</span> (auth headers automatically redacted).
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void onRefreshLogs()}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] hover:bg-[#ECE9EF] dark:hover:bg-[#35323D] cursor-pointer"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    Refresh
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void onClearLogs(activeServer.id)}
+                    className="px-2.5 py-1 text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] text-[#B83B57] hover:bg-[#ECE9EF] dark:hover:bg-[#35323D] cursor-pointer"
+                  >
+                    Clear logs
+                  </button>
+                </div>
+              </div>
+
+              {serverLogs.length === 0 ? (
+                <div className="p-8 text-center rounded border border-[#E3DEE9] dark:border-[#383440] bg-white dark:bg-[#2A2730] text-xs text-[#7A7385]">
+                  No requests received by this mock server yet. Click "Try in Workbench" on any route and send a request.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {serverLogs.map((log) => (
+                    <div
+                      key={log.id}
+                      className="p-3 rounded border border-[#E3DEE9] dark:border-[#383440] bg-white dark:bg-[#2A2730] space-y-2 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 font-mono">
+                          <span className={`font-semibold ${methodTextClass(log.method)}`}>{log.method}</span>
+                          <span>{log.path}</span>
+                          {log.matchedRouteName && (
+                            <span className="font-sans text-[11px] text-[#7A7385]">→ {log.matchedRouteName}</span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums text-[#6E667A] dark:text-[#A49CB2]">
+                          <span
+                            className={
+                              log.statusCode >= 200 && log.statusCode < 300
+                                ? 'text-[#2D8A62] dark:text-[#6FD1A3]'
+                                : 'text-[#B83B57] dark:text-[#F09BB0]'
+                            }
+                          >
+                            {log.statusCode}
+                          </span>
+                          <span>·</span>
+                          <span>{log.durationMs} ms</span>
+                          <span>·</span>
+                          <span>{new Date(log.timestamp).toLocaleTimeString()}</span>
+                        </div>
+                      </div>
+                      {Object.keys(log.query || {}).length > 0 && (
+                        <div className="font-mono text-[11px] text-[#625C6D] dark:text-[#A49CB2]">
+                          Query: {JSON.stringify(log.query)}
+                        </div>
+                      )}
+                      {log.body && (
+                        <pre className="p-2 rounded bg-[#F8F7F5] dark:bg-[#1E1C22] font-mono text-[11px] overflow-x-auto">
+                          {log.body}
+                        </pre>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="flex-1 flex items-center justify-center text-xs text-[#7A7385]">
+          Create a mock server to start defining isolated local API routes.
+        </div>
+      )}
+    </div>
+  );
+};
