@@ -1,0 +1,153 @@
+{
+  "id": "local-mock-suite",
+  "name": "Local Mock Commerce API",
+  "description": "Targets the isolated local APIForge mock server without making external network calls.",
+  "baseUrl": "{{mock_base_url}}",
+  "folders": [
+    {
+      "id": "folder-mock-core",
+      "name": "Mock Endpoints",
+      "description": "Isolated local mock routes"
+    }
+  ],
+  "requests": [
+    {
+      "id": "req-mock-health",
+      "name": "Mock Health Check",
+      "description": "Check local isolated mock server availability.",
+      "folderId": "folder-mock-core",
+      "method": "GET",
+      "url": "{{mock_base_url}}/health",
+      "params": [],
+      "headers": [
+        {
+          "id": "hm-1",
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "auth": {
+        "type": "none"
+      },
+      "body": {
+        "mode": "none",
+        "raw": "",
+        "formRows": []
+      },
+      "assertions": [
+        {
+          "id": "am-1",
+          "enabled": true,
+          "type": "status_equals",
+          "target": "status",
+          "expected": "200"
+        },
+        {
+          "id": "am-2",
+          "enabled": true,
+          "type": "json_equals",
+          "target": "$.status",
+          "expected": "ok"
+        }
+      ],
+      "testScript": "expect status == 200\nexpect json $.isolated == true",
+      "updatedAt": "2026-12-07T05:27:48.755Z"
+    },
+    {
+      "id": "req-mock-users",
+      "name": "Mock List Accounts",
+      "description": "Returns structured account fixtures from the local mock server.",
+      "folderId": "folder-mock-core",
+      "method": "GET",
+      "url": "{{mock_base_url}}/users",
+      "params": [
+        {
+          "id": "pm-1",
+          "key": "role",
+          "value": "engineer",
+          "enabled": true
+        }
+      ],
+      "headers": [
+        {
+          "id": "hm-2",
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "auth": {
+        "type": "none"
+      },
+      "body": {
+        "mode": "none",
+        "raw": "",
+        "formRows": []
+      },
+      "assertions": [
+        {
+          "id": "am-3",
+          "enabled": true,
+          "type": "status_equals",
+          "target": "status",
+          "expected": "200"
+        },
+        {
+          "id": "am-4",
+          "enabled": true,
+          "type": "json_exists",
+          "target": "$.data",
+          "expected": ""
+        }
+      ],
+      "testScript": "expect status == 200\nexpect time < 500",
+      "updatedAt": "2026-12-07T05:27:48.755Z"
+    },
+    {
+      "id": "req-mock-create-order",
+      "name": "Mock Create Order",
+      "description": "Test POST route matching and 201 JSON response on the isolated mock server.",
+      "folderId": "folder-mock-core",
+      "method": "POST",
+      "url": "{{mock_base_url}}/orders",
+      "params": [],
+      "headers": [
+        {
+          "id": "hm-3",
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "auth": {
+        "type": "none"
+      },
+      "body": {
+        "mode": "json",
+        "raw": "{\n  \"sku\": \"AF-PRO-100\",\n  \"quantity\": 2,\n  \"currency\": \"USD\"\n}",
+        "formRows": []
+      },
+      "assertions": [
+        {
+          "id": "am-5",
+          "enabled": true,
+          "type": "status_equals",
+          "target": "status",
+          "expected": "201"
+        },
+        {
+          "id": "am-6",
+          "enabled": true,
+          "type": "json_equals",
+          "target": "$.state",
+          "expected": "accepted"
+        }
+      ],
+      "testScript": "expect status == 201",
+      "updatedAt": "2026-12-07T05:27:48.755Z"
+    }
+  ],
+  "createdAt": "2026-12-07T05:27:48.755Z",
+  "updatedAt": "2026-12-07T05:27:48.755Z"
+}
