@@ -369,3 +369,189 @@ async function startServer() {
       }
       res.json(
         saveCollection({
+          ...col,
+          id: col.id || `col-${Date.now()}`,
+          folders: Array.isArray(col.folders) ? col.folders : [],
+          requests: Array.isArray(col.requests) ? col.requests : [],
+        })
+      );
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to save collection' });
+    }
+  });
+  app.put('/api/collections/:id', (req, res) => {
+    try {
+      res.json(saveCollection({ ...(req.body as ApiCollection), id: req.params.id }));
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to update collection' });
+    }
+  });
+  app.delete('/api/collections/:id', (req, res) => {
+    try {
+      res.json({ deleted: deleteCollection(req.params.id) });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to delete collection' });
+    }
+  });
+
+  app.get('/api/environments', (_req, res) => res.json(listEnvironments()));
+  app.put('/api/environments/:id', (req, res) => {
+    try {
+      res.json(saveEnvironment({ ...(req.body as ApiEnvironment), id: req.params.id }));
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to save environment' });
+    }
+  });
+  app.post('/api/environments', (req, res) => {
+    try {
+      const env = req.body as ApiEnvironment;
+      if (!env || typeof env.name !== 'string' || !env.name.trim()) {
+        res.status(400).json({ error: 'Environment name is required.' });
+        return;
+      }
+      res.json(
+        saveEnvironment({
+          ...env,
+          id: env.id || `env-${Date.now()}`,
+          variables: Array.isArray(env.variables) ? env.variables : [],
+        })
+      );
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to create environment' });
+    }
+  });
+  app.delete('/api/environments/:id', (req, res) => {
+    try {
+      res.json({ deleted: deleteEnvironment(req.params.id) });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to delete environment' });
+    }
+  });
+
+  app.get('/api/history', (_req, res) => res.json(listHistory()));
+  app.delete('/api/history', (_req, res) => {
+    clearHistory();
+    res.json({ cleared: true });
+  });
+
+  app.get('/api/docs/:collectionId', (req, res) => {
+    try {
+      res.json(getDocPage(req.params.collectionId));
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid documentation ID' });
+    }
+  });
+  app.put('/api/docs/:collectionId', (req, res) => {
+    try {
+      const markdown = typeof req.body?.markdown === 'string' ? req.body.markdown : '';
+      res.json(saveDocPage(req.params.collectionId, markdown));
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to save documentation' });
+    }
+  });
+
+  app.get('/api/mocks', (_req, res) => res.json(listMocks()));
+  app.put('/api/mocks', (req, res) => {
+    try {
+      const mocks = req.body as MockServerConfig[];
+      if (!Array.isArray(mocks)) {
+        res.status(400).json({ error: 'Expected array of mock servers' });
+        return;
+      }
+      res.json(saveMocks(mocks));
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to save mock servers' });
+    }
+  });
+  app.get('/api/mock-logs', (req, res) => {
+    const serverId = typeof req.query.serverId === 'string' ? req.query.serverId : undefined;
+    res.json(listMockLogs(serverId));
+  });
+  app.delete('/api/mock-logs', (req, res) => {
+    const serverId = typeof req.query.serverId === 'string' ? req.query.serverId : undefined;
+    clearMockLogs(serverId);
+    res.json({ cleared: true });
+  });
+
+  app.all('/mock-server/:serverId/*', async (req, res) => {
+    try {
+      const headers: Record<string, string> = {};
+      for (const [k, v] of Object.entries(req.headers)) {
+        if (typeof v === 'string') headers[k] = v;
+        else if (Array.isArray(v)) headers[k] = v.join(', ');
+      }
+      const rawBody =
+        typeof req.body === 'string'
+          ? req.body
+          : req.body && Object.keys(req.body).length > 0
+            ? JSON.stringify(req.body)
+            : '';
+
+      const output = await dispatchMockRequest({
+        method: req.method,
+        fullMockPath: req.originalUrl,
+        headers,
+        body: rawBody,
+      });
+
+      for (const [k, v] of Object.entries(output.headers)) {
+        res.setHeader(k, v);
+      }
+      res.status(output.status).send(output.body);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Mock dispatch failed' });
+    }
+  });
+
+  app.get('/api/settings', (_req, res) => res.json(getSettings()));
+  app.put('/api/settings', (req, res) => {
+    try {
+      res.json(saveSettings(req.body || {}));
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to update settings' });
+    }
+  });
+
+  app.get('/api/backups', (_req, res) => res.json(listBackups()));
+  app.post('/api/backups', (_req, res) => {
+    try {
+      res.json(createBackup());
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to create backup' });
+    }
+  });
+  app.post('/api/backups/:id/restore', (req, res) => {
+    try {
+      const restored = restoreBackup(req.params.id);
+      res.json({
+        restored,
+        collections: listCollections(),
+        environments: listEnvironments(),
+        mocks: listMocks(),
+        settings: getSettings(),
+      });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to restore backup' });
+    }
+  });
+
+  if (process.env.NODE_ENV !== 'production') {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(process.cwd(), 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`APIForge studio gateway listening on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer();
