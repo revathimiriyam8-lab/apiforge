@@ -258,3 +258,263 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <input
               autoFocus
               type="text"
+              value={newColName}
+              onChange={(e) => setNewColName(e.target.value)}
+              placeholder="Collection name..."
+              className="flex-1 px-2 py-1 text-xs rounded border border-[#7253A6] bg-white dark:bg-[#25232A] focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="px-2.5 py-1 text-xs font-medium rounded bg-[#7253A6] text-white hover:bg-[#614492] cursor-pointer"
+            >
+              Add
+            </button>
+          </form>
+        )}
+      </div>
+
+      {/* Content */}
+      <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
+        {tab === 'collections' ? (
+          collections.length === 0 ? (
+            <div className="p-4 text-center text-xs text-[#7A7385] dark:text-[#928A9F]">
+              No collections yet. Click + to create one.
+            </div>
+          ) : (
+            collections.map((col) => {
+              const q = search.trim().toLowerCase();
+              const matchingRequests = col.requests.filter(
+                (r) =>
+                  !q ||
+                  r.name.toLowerCase().includes(q) ||
+                  r.url.toLowerCase().includes(q) ||
+                  r.method.toLowerCase().includes(q) ||
+                  col.name.toLowerCase().includes(q)
+              );
+              if (q && matchingRequests.length === 0 && !col.name.toLowerCase().includes(q)) {
+                return null;
+              }
+              const isOpen = expandedCols[col.id] ?? true;
+              const unfoldered = matchingRequests.filter((r) => !r.folderId);
+
+              return (
+                <div key={col.id} className="space-y-0.5">
+                  <div className="group flex items-center gap-1.5 px-2 py-1.5 rounded hover:bg-[#ECE9EF]/80 dark:hover:bg-[#312E39]">
+                    <button
+                      type="button"
+                      onClick={() => toggleCol(col.id)}
+                      className="flex items-center gap-1.5 flex-1 min-w-0 text-left cursor-pointer"
+                    >
+                      {isOpen ? (
+                        <ChevronDown className="w-3.5 h-3.5 text-[#7A7385] shrink-0" />
+                      ) : (
+                        <ChevronRight className="w-3.5 h-3.5 text-[#7A7385] shrink-0" />
+                      )}
+                      <span className="text-xs font-semibold text-[#25232A] dark:text-[#F8F7F5] truncate">
+                        {col.name}
+                      </span>
+                      <span className="text-[11px] font-mono text-[#8A8296] tabular-nums">
+                        {col.requests.length}
+                      </span>
+                    </button>
+                    <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onCreateRequest(col.id, null)}
+                        className="p-1 rounded hover:bg-[#DDD7E4] dark:hover:bg-[#464152] text-[#7253A6] dark:text-[#C9B8E8] cursor-pointer"
+                        title="New request in collection"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAddingFolderFor(addingFolderFor === col.id ? null : col.id)}
+                        className="p-1 rounded hover:bg-[#DDD7E4] dark:hover:bg-[#464152] text-[#6E667A] dark:text-[#B6AEC4] cursor-pointer"
+                        title="New folder"
+                      >
+                        <FolderPlus className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteCollection(col.id)}
+                        className="p-1 rounded hover:bg-[#DDD7E4] dark:hover:bg-[#464152] text-[#B83B57] dark:text-[#F09BB0] cursor-pointer"
+                        title="Delete collection"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {addingFolderFor === col.id && (
+                    <form onSubmit={(e) => submitNewFolder(e, col.id)} className="flex items-center gap-1 pl-6 pr-2 py-1">
+                      <input
+                        autoFocus
+                        value={newFolderName}
+                        onChange={(e) => setNewFolderName(e.target.value)}
+                        placeholder="Folder name..."
+                        className="flex-1 px-2 py-1 text-xs rounded border border-[#7253A6] bg-white dark:bg-[#25232A] focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        className="px-2 py-1 text-xs rounded bg-[#7253A6] text-white cursor-pointer"
+                      >
+                        Add
+                      </button>
+                    </form>
+                  )}
+
+                  {isOpen && (
+                    <div className="pl-3 space-y-0.5">
+                      {col.folders.map((folder) => {
+                        const fKey = `${col.id}:${folder.id}`;
+                        const fOpen = expandedFolders[fKey] ?? true;
+                        const fReqs = matchingRequests.filter((r) => r.folderId === folder.id);
+                        if (q && fReqs.length === 0) return null;
+
+                        return (
+                          <div key={folder.id} className="space-y-0.5">
+                            <div className="group flex items-center gap-1.5 px-2 py-1 rounded hover:bg-[#ECE9EF]/60 dark:hover:bg-[#2E2B36]">
+                              <button
+                                type="button"
+                                onClick={() => toggleFolder(fKey)}
+                                className="flex items-center gap-1.5 flex-1 min-w-0 text-left cursor-pointer"
+                              >
+                                {fOpen ? (
+                                  <ChevronDown className="w-3 h-3 text-[#7A7385] shrink-0" />
+                                ) : (
+                                  <ChevronRight className="w-3 h-3 text-[#7A7385] shrink-0" />
+                                )}
+                                <Folder className="w-3.5 h-3.5 text-[#7253A6] dark:text-[#C9B8E8] shrink-0" />
+                                <span className="text-xs text-[#4C4657] dark:text-[#CCC5D8] truncate">{folder.name}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onCreateRequest(col.id, folder.id)}
+                                className="hidden group-hover:block p-0.5 rounded hover:bg-[#DDD7E4] dark:hover:bg-[#464152] text-[#7253A6] dark:text-[#C9B8E8] cursor-pointer"
+                                title="New request in folder"
+                              >
+                                <Plus className="w-3 h-3" />
+                              </button>
+                            </div>
+                            {fOpen && <div className="pl-3 space-y-0.5">{fReqs.map((r) => renderRequestRow(col, r))}</div>}
+                          </div>
+                        );
+                      })}
+                      {unfoldered.map((r) => renderRequestRow(col, r))}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )
+        ) : (
+          <div className="space-y-1">
+            {history.length > 0 && (
+              <div className="flex items-center justify-between px-2 py-1 text-[11px] text-[#7A7385] dark:text-[#9890A6]">
+                <span>{filteredHistory.length} recorded</span>
+                <button
+                  type="button"
+                  onClick={onClearHistory}
+                  className="text-[#B83B57] dark:text-[#DDBBCB] hover:underline cursor-pointer"
+                >
+                  Clear all
+                </button>
+              </div>
+            )}
+            {filteredHistory.length === 0 ? (
+              <div className="p-4 text-center text-xs text-[#7A7385] dark:text-[#928A9F]">
+                Sent requests will appear here with method, status, and duration.
+              </div>
+            ) : (
+              filteredHistory.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onOpenHistory(item)}
+                  className="w-full text-left px-2.5 py-2 rounded hover:bg-[#ECE9EF]/80 dark:hover:bg-[#312E39] border border-transparent hover:border-[#DDD7E4] dark:hover:border-[#413D4B] transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`font-mono text-[10.5px] font-semibold ${methodTextClass(item.method)}`}>
+                      {item.method}
+                    </span>
+                    <div className="flex items-center gap-1.5 text-[11px] font-mono tabular-nums text-[#6E667A] dark:text-[#9C94AA]">
+                      <span
+                        className={
+                          item.statusCode && item.statusCode >= 200 && item.statusCode < 300
+                            ? 'text-[#2D8A62] dark:text-[#6FD1A3]'
+                            : item.statusCode && item.statusCode >= 400
+                              ? 'text-[#B83B57] dark:text-[#F09BB0]'
+                              : 'text-[#B4691E] dark:text-[#E6B472]'
+                        }
+                      >
+                        {item.statusCode ?? 'ERR'}
+                      </span>
+                      <span>·</span>
+                      <span>{item.durationMs}ms</span>
+                    </div>
+                  </div>
+                  <div className="mt-0.5 text-xs font-mono text-[#25232A] dark:text-[#EAE6F0] truncate">
+                    {item.resolvedUrl || item.url}
+                  </div>
+                  <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-[#7A7385] dark:text-[#8E869C]">
+                    <span>{item.targetType === 'mock' ? 'Local Mock' : 'External'}</span>
+                    <span>·</span>
+                    <span>{new Date(item.timestamp).toLocaleTimeString()}</span>
+                  </div>
+                </button>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Move Request inline modal */}
+      {movingTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-sm rounded-lg border border-[#DDD7E4] dark:border-[#413D4B] bg-white dark:bg-[#2D2A33] p-4 shadow-xl space-y-3">
+            <h3 className="text-sm font-semibold text-[#25232A] dark:text-[#F8F7F5]">Move Request</h3>
+            <p className="text-xs text-[#625C6D] dark:text-[#A49CB2]">Choose a destination collection or folder:</p>
+            <div className="max-h-60 overflow-y-auto space-y-1">
+              {collections.map((c) => (
+                <div key={c.id} className="space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onMoveRequest(movingTarget.colId, movingTarget.reqId, c.id, null);
+                      setMovingTarget(null);
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 text-xs font-medium rounded hover:bg-[#ECE9EF] dark:hover:bg-[#3A3644] cursor-pointer"
+                  >
+                    {c.name} (Root)
+                  </button>
+                  {c.folders.map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => {
+                        onMoveRequest(movingTarget.colId, movingTarget.reqId, c.id, f.id);
+                        setMovingTarget(null);
+                      }}
+                      className="w-full text-left pl-6 pr-2.5 py-1.5 text-xs rounded hover:bg-[#ECE9EF] dark:hover:bg-[#3A3644] text-[#575162] dark:text-[#C5BED1] cursor-pointer"
+                    >
+                      {c.name} / {f.name}
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setMovingTarget(null)}
+                className="px-3 py-1.5 text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] hover:bg-[#ECE9EF] dark:hover:bg-[#3A3644] cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </aside>
+  );
+};
