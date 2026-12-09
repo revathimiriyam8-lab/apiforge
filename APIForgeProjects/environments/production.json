@@ -1,0 +1,37 @@
+{
+  "id": "production",
+  "name": "Production",
+  "kind": "production",
+  "baseUrl": "https://api.github.com",
+  "variables": [
+    {
+      "id": "ev-20",
+      "key": "base_url",
+      "value": "https://api.github.com",
+      "enabled": true,
+      "secret": false
+    },
+    {
+      "id": "ev-21",
+      "key": "httpbin_url",
+      "value": "https://httpbin.org",
+      "enabled": true,
+      "secret": false
+    },
+    {
+      "id": "ev-22",
+      "key": "mock_base_url",
+      "value": "/mock-server/demo-commerce",
+      "enabled": true,
+      "secret": false
+    },
+    {
+      "id": "ev-23",
+      "key": "user_id",
+      "value": "octocat",
+      "enabled": true,
+      "secret": false
+    }
+  ],
+  "updatedAt": "2026-12-07T05:27:48.756Z"
+}
