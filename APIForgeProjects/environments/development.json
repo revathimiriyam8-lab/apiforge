@@ -1,0 +1,49 @@
+{
+  "id": "development",
+  "name": "Development",
+  "kind": "development",
+  "baseUrl": "https://jsonplaceholder.typicode.com",
+  "variables": [
+    {
+      "id": "ev-1",
+      "key": "base_url",
+      "value": "https://jsonplaceholder.typicode.com",
+      "enabled": true,
+      "secret": false,
+      "description": "Primary JSON REST endpoint"
+    },
+    {
+      "id": "ev-2",
+      "key": "httpbin_url",
+      "value": "https://httpbin.org",
+      "enabled": true,
+      "secret": false,
+      "description": "HTTP echo inspection host"
+    },
+    {
+      "id": "ev-3",
+      "key": "mock_base_url",
+      "value": "/mock-server/demo-commerce",
+      "enabled": true,
+      "secret": false,
+      "description": "Isolated local mock server prefix"
+    },
+    {
+      "id": "ev-4",
+      "key": "user_id",
+      "value": "1",
+      "enabled": true,
+      "secret": false,
+      "description": "Sample resource identifier"
+    },
+    {
+      "id": "ev-5",
+      "key": "api_token",
+      "value": "local-dev-placeholder-token",
+      "enabled": true,
+      "secret": true,
+      "description": "Stored locally only; excluded from exports by default"
+    }
+  ],
+  "updatedAt": "2026-12-07T05:27:48.756Z"
+}
