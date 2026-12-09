@@ -594,3 +594,301 @@ export const RequestBuilder: React.FC<RequestBuilderProps> = ({
                       </option>
                     ))}
                   </select>
+                  <button
+                    type="button"
+                    onClick={() => formatJsonBody(false)}
+                    className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] hover:bg-[#ECE9EF] dark:hover:bg-[#35323D] cursor-pointer"
+                  >
+                    <Wand2 className="w-3 h-3" />
+                    Format
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => formatJsonBody(true)}
+                    className="px-2 py-1 text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] hover:bg-[#ECE9EF] dark:hover:bg-[#35323D] cursor-pointer"
+                  >
+                    Minify
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setJsonPreviewMode((v) => !v)}
+                    className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] hover:bg-[#ECE9EF] dark:hover:bg-[#35323D] cursor-pointer"
+                  >
+                    <Code2 className="w-3 h-3" />
+                    {jsonPreviewMode ? 'Edit' : 'Highlight'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSchemaOpen((v) => !v)}
+                    className={`px-2 py-1 text-xs rounded border cursor-pointer ${
+                      schemaOpen
+                        ? 'border-[#7253A6] dark:border-[#C9B8E8] bg-[#7253A6]/12 text-[#7253A6] dark:text-[#C9B8E8]'
+                        : 'border-[#DDD7E4] dark:border-[#413D4B] hover:bg-[#ECE9EF] dark:hover:bg-[#35323D]'
+                    }`}
+                  >
+                    JSON Schema
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {request.body.mode === 'json' && schemaOpen && (
+              <div className="p-2.5 rounded border border-[#DDD7E4] dark:border-[#413D4B] bg-[#F8F7F5] dark:bg-[#2A2730] space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold">Validate Body Against JSON Schema</span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const res = await api.validateJson(request.body.raw, schemaDraft);
+                        setSchemaResult({
+                          valid: res.valid,
+                          message: res.valid ? 'Body matches JSON Schema.' : res.message || 'Validation failed.',
+                        });
+                      } catch (err) {
+                        setSchemaResult({
+                          valid: false,
+                          message: err instanceof Error ? err.message : 'Schema check failed.',
+                        });
+                      }
+                    }}
+                    className="px-2.5 py-1 text-[11px] font-medium rounded bg-[#7253A6] text-white hover:bg-[#614492] cursor-pointer"
+                  >
+                    Validate
+                  </button>
+                </div>
+                <textarea
+                  value={schemaDraft}
+                  onChange={(e) => setSchemaDraft(e.target.value)}
+                  rows={3}
+                  spellCheck={false}
+                  className="w-full p-2 font-mono text-[11.5px] rounded border border-[#DDD7E4] dark:border-[#413D4B] bg-white dark:bg-[#201E24] focus:outline-none focus:border-[#7253A6]"
+                />
+                {schemaResult && (
+                  <div
+                    className={`text-[11px] font-mono ${
+                      schemaResult.valid
+                        ? 'text-[#2D8A62] dark:text-[#6FD1A3]'
+                        : 'text-[#B83B57] dark:text-[#F09BB0]'
+                    }`}
+                  >
+                    {schemaResult.message}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {request.body.mode === 'none' && (
+              <div className="py-8 text-center text-xs text-[#7A7385] dark:text-[#928A9F]">
+                This request does not send a body payload. Choose JSON, Raw Text, or Form Data above.
+              </div>
+            )}
+
+            {(request.body.mode === 'json' || request.body.mode === 'raw') && (
+              <div className="flex-1 flex flex-col min-h-[160px] space-y-1.5">
+                {request.body.mode === 'json' && (
+                  <div className="flex items-center justify-between text-[11px]">
+                    {jsonValidation.valid ? (
+                      <span className="text-[#2D8A62] dark:text-[#6FD1A3] inline-flex items-center gap-1">
+                        <Check className="w-3 h-3" />
+                        Valid JSON syntax
+                      </span>
+                    ) : (
+                      <span className="text-[#B83B57] dark:text-[#F09BB0] font-mono">
+                        JSON error: {jsonValidation.error}
+                      </span>
+                    )}
+                    <span className="text-[#8A8296] font-mono tabular-nums">
+                      {request.body.raw.length} chars
+                    </span>
+                  </div>
+                )}
+
+                {request.body.mode === 'json' && jsonPreviewMode ? (
+                  <div className="flex-1 min-h-[150px] rounded border border-[#DDD7E4] dark:border-[#413D4B] bg-[#F8F7F5] dark:bg-[#201E24] overflow-hidden">
+                    <JsonSyntaxView text={request.body.raw} isJson />
+                  </div>
+                ) : (
+                  <textarea
+                    value={request.body.raw}
+                    onChange={(e) => onChange({ ...request, body: { ...request.body, raw: e.target.value } })}
+                    placeholder={
+                      request.body.mode === 'json'
+                        ? '{\n  "key": "value"\n}'
+                        : 'Enter raw request payload...'
+                    }
+                    spellCheck={false}
+                    className="flex-1 min-h-[150px] w-full p-3 font-mono text-xs leading-relaxed rounded border border-[#DDD7E4] dark:border-[#413D4B] bg-[#F8F7F5] dark:bg-[#201E24] text-[#25232A] dark:text-[#F8F7F5] focus:outline-none focus:border-[#7253A6] dark:focus:border-[#C9B8E8] resize-y"
+                  />
+                )}
+              </div>
+            )}
+
+            {(request.body.mode === 'urlencoded' || request.body.mode === 'multipart') && (
+              <KeyValueTable
+                rows={request.body.formRows || []}
+                onChange={(formRows) => onChange({ ...request, body: { ...request.body, formRows } })}
+                keyPlaceholder="Field name"
+                valuePlaceholder="Field value"
+              />
+            )}
+          </div>
+        )}
+
+        {activeTab === 'tests' && (
+          <div className="space-y-4">
+            {/* Visual Assertions */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-semibold text-[#25232A] dark:text-[#F8F7F5]">Automated Assertions</h4>
+                <button
+                  type="button"
+                  onClick={addAssertion}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] hover:bg-[#ECE9EF] dark:hover:bg-[#35323D] cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Add assertion
+                </button>
+              </div>
+
+              <div className="space-y-1.5">
+                {(request.assertions || []).length === 0 && (
+                  <div className="p-3 rounded border border-[#ECE9EF] dark:border-[#383440] text-xs text-[#7A7385] dark:text-[#928A9F]">
+                    No assertion rules added yet. Add rules to verify status codes, latency thresholds, headers, or JSON properties automatically after every request.
+                  </div>
+                )}
+                {(request.assertions || []).map((rule) => {
+                  const meta = ASSERTION_OPTIONS.find((o) => o.value === rule.type) || ASSERTION_OPTIONS[0];
+                  return (
+                    <div
+                      key={rule.id}
+                      className="flex flex-wrap items-center gap-2 p-2 rounded border border-[#ECE9EF] dark:border-[#383440] bg-[#F8F7F5]/60 dark:bg-[#2A2730]"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={rule.enabled}
+                        onChange={(e) => updateAssertion(rule.id, { enabled: e.target.checked })}
+                        className="accent-[#7253A6] cursor-pointer"
+                      />
+                      <select
+                        value={rule.type}
+                        onChange={(e) => {
+                          const nextType = e.target.value as AssertionType;
+                          const nextMeta = ASSERTION_OPTIONS.find((o) => o.value === nextType);
+                          updateAssertion(rule.id, {
+                            type: nextType,
+                            target: nextMeta?.needsTarget ? rule.target || nextMeta.targetHint : nextMeta?.targetHint || '',
+                            expected: rule.expected || nextMeta?.expectedHint || '',
+                          });
+                        }}
+                        className="px-2 py-1 text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] bg-white dark:bg-[#25232A]"
+                      >
+                        {ASSERTION_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                      {meta.needsTarget && (
+                        <input
+                          type="text"
+                          value={rule.target}
+                          onChange={(e) => updateAssertion(rule.id, { target: e.target.value })}
+                          placeholder={meta.targetHint}
+                          className="w-40 px-2 py-1 font-mono text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] bg-white dark:bg-[#25232A] focus:outline-none focus:border-[#7253A6]"
+                        />
+                      )}
+                      {rule.type !== 'header_exists' && rule.type !== 'json_exists' && (
+                        <input
+                          type="text"
+                          value={rule.expected}
+                          onChange={(e) => updateAssertion(rule.id, { expected: e.target.value })}
+                          placeholder={meta.expectedHint}
+                          className="flex-1 min-w-[120px] px-2 py-1 font-mono text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] bg-white dark:bg-[#25232A] focus:outline-none focus:border-[#7253A6]"
+                        />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => removeAssertion(rule.id)}
+                        className="ml-auto p-1 text-[#8A8296] hover:text-[#B83B57] cursor-pointer"
+                        title="Remove assertion"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Restricted Test Script DSL */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-semibold text-[#25232A] dark:text-[#F8F7F5]">
+                  Reusable Test Script (Restricted Safe DSL)
+                </h4>
+                <span className="text-[11px] text-[#6E667A] dark:text-[#9D95AB]">
+                  Sandboxed parser · no arbitrary code execution
+                </span>
+              </div>
+              <textarea
+                value={request.testScript || ''}
+                onChange={(e) => onChange({ ...request, testScript: e.target.value })}
+                rows={4}
+                spellCheck={false}
+                placeholder={`# Supported statements (one per line):\nexpect status == 200\nexpect time < 1000\nexpect header content-type contains json\nexpect json $.id exists`}
+                className="w-full p-2.5 font-mono text-xs leading-relaxed rounded border border-[#DDD7E4] dark:border-[#413D4B] bg-[#F8F7F5] dark:bg-[#201E24] text-[#25232A] dark:text-[#F8F7F5] focus:outline-none focus:border-[#7253A6]"
+              />
+              <p className="text-[11px] text-[#6E667A] dark:text-[#9890A6] font-mono">
+                Syntax: expect status (==|!=|in) 200|2xx · expect time &lt; 800 · expect header &lt;name&gt; exists|contains &lt;val&gt; · expect json $.path exists|==|contains|&gt; &lt;val&gt; · expect body contains &lt;text&gt;
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Save-to-collection picker when request isn't in a collection yet */}
+      {savePickerOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-sm rounded-lg border border-[#DDD7E4] dark:border-[#413D4B] bg-white dark:bg-[#2D2A33] p-4 shadow-xl space-y-3">
+            <h3 className="text-sm font-semibold">Save Request to Collection</h3>
+            <div className="space-y-1.5">
+              <label className="block text-xs text-[#625C6D] dark:text-[#A49CB2]">Destination collection</label>
+              <select
+                value={selectedSaveCol}
+                onChange={(e) => setSelectedSaveCol(e.target.value)}
+                className="w-full px-2.5 py-2 text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] bg-[#F8F7F5] dark:bg-[#25232A]"
+              >
+                {collections.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setSavePickerOpen(false)}
+                className="px-3 py-1.5 text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!selectedSaveCol}
+                onClick={() => {
+                  onSave(selectedSaveCol);
+                  setSavePickerOpen(false);
+                }}
+                className="px-3 py-1.5 text-xs font-medium rounded bg-[#7253A6] text-white hover:bg-[#614492] cursor-pointer"
+              >
+                Save request
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
