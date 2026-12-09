@@ -233,3 +233,237 @@ function seedInitialData(): void {
           assertions: [
             { id: 'am-3', enabled: true, type: 'status_equals', target: 'status', expected: '200' },
             { id: 'am-4', enabled: true, type: 'json_exists', target: '$.data', expected: '' },
+          ],
+          testScript: 'expect status == 200\nexpect time < 500',
+          updatedAt: now,
+        },
+        {
+          id: 'req-mock-create-order',
+          name: 'Mock Create Order',
+          description: 'Test POST route matching and 201 JSON response on the isolated mock server.',
+          folderId: 'folder-mock-core',
+          method: 'POST',
+          url: '{{mock_base_url}}/orders',
+          params: [],
+          headers: [{ id: 'hm-3', key: 'Content-Type', value: 'application/json', enabled: true }],
+          auth: { type: 'none' },
+          body: {
+            mode: 'json',
+            raw: JSON.stringify({ sku: 'AF-PRO-100', quantity: 2, currency: 'USD' }, null, 2),
+            formRows: [],
+          },
+          assertions: [
+            { id: 'am-5', enabled: true, type: 'status_equals', target: 'status', expected: '201' },
+            { id: 'am-6', enabled: true, type: 'json_equals', target: '$.state', expected: 'accepted' },
+          ],
+          testScript: 'expect status == 201',
+          updatedAt: now,
+        },
+      ],
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    atomicWriteJson(safePath(DIRS.collections, `${publicSuite.id}.json`), publicSuite);
+    atomicWriteJson(safePath(DIRS.collections, `${mockSuite.id}.json`), mockSuite);
+  }
+
+  const existingEnvs = fs.readdirSync(DIRS.environments).filter((f) => f.endsWith('.json'));
+  if (existingEnvs.length === 0) {
+    const now = new Date().toISOString();
+    const envs: ApiEnvironment[] = [
+      {
+        id: 'development',
+        name: 'Development',
+        kind: 'development',
+        baseUrl: 'https://jsonplaceholder.typicode.com',
+        variables: [
+          { id: 'ev-1', key: 'base_url', value: 'https://jsonplaceholder.typicode.com', enabled: true, secret: false, description: 'Primary JSON REST endpoint' },
+          { id: 'ev-2', key: 'httpbin_url', value: 'https://httpbin.org', enabled: true, secret: false, description: 'HTTP echo inspection host' },
+          { id: 'ev-3', key: 'mock_base_url', value: '/mock-server/demo-commerce', enabled: true, secret: false, description: 'Isolated local mock server prefix' },
+          { id: 'ev-4', key: 'user_id', value: '1', enabled: true, secret: false, description: 'Sample resource identifier' },
+          { id: 'ev-5', key: 'api_token', value: 'local-dev-placeholder-token', enabled: true, secret: true, description: 'Stored locally only; excluded from exports by default' },
+        ],
+        updatedAt: now,
+      },
+      {
+        id: 'testing',
+        name: 'Testing',
+        kind: 'testing',
+        baseUrl: 'https://httpbin.org',
+        variables: [
+          { id: 'ev-10', key: 'base_url', value: 'https://jsonplaceholder.typicode.com', enabled: true, secret: false },
+          { id: 'ev-11', key: 'httpbin_url', value: 'https://httpbin.org', enabled: true, secret: false },
+          { id: 'ev-12', key: 'mock_base_url', value: '/mock-server/demo-commerce', enabled: true, secret: false },
+          { id: 'ev-13', key: 'user_id', value: '2', enabled: true, secret: false },
+        ],
+        updatedAt: now,
+      },
+      {
+        id: 'production',
+        name: 'Production',
+        kind: 'production',
+        baseUrl: 'https://api.github.com',
+        variables: [
+          { id: 'ev-20', key: 'base_url', value: 'https://api.github.com', enabled: true, secret: false },
+          { id: 'ev-21', key: 'httpbin_url', value: 'https://httpbin.org', enabled: true, secret: false },
+          { id: 'ev-22', key: 'mock_base_url', value: '/mock-server/demo-commerce', enabled: true, secret: false },
+          { id: 'ev-23', key: 'user_id', value: 'octocat', enabled: true, secret: false },
+        ],
+        updatedAt: now,
+      },
+    ];
+    for (const env of envs) {
+      atomicWriteJson(safePath(DIRS.environments, `${env.id}.json`), env);
+    }
+  }
+
+  if (!fs.existsSync(MOCKS_FILE)) {
+    const now = new Date().toISOString();
+    const initialMocks: MockServerConfig[] = [
+      {
+        id: 'demo-commerce',
+        name: 'Commerce Sandbox Mock',
+        description: 'Isolated local mock endpoints for testing account lookups and order creation offline.',
+        running: true,
+        routes: [
+          {
+            id: 'mr-1',
+            name: 'Health Check',
+            method: 'GET',
+            path: '/health',
+            statusCode: 200,
+            delayMs: 25,
+            headers: [{ id: 'mrh-1', key: 'X-Mock-Service', value: 'demo-commerce', enabled: true }],
+            body: JSON.stringify({ status: 'ok', isolated: true, service: 'Commerce Sandbox Mock' }, null, 2),
+            enabled: true,
+          },
+          {
+            id: 'mr-2',
+            name: 'List Accounts',
+            method: 'GET',
+            path: '/users',
+            statusCode: 200,
+            delayMs: 40,
+            headers: [{ id: 'mrh-2', key: 'Cache-Control', value: 'no-store', enabled: true }],
+            body: JSON.stringify(
+              {
+                data: [
+                  { id: 101, name: 'Elena Rostova', role: 'engineer', active: true },
+                  { id: 102, name: 'Marcus Vance', role: 'architect', active: true },
+                  { id: 103, name: 'Priya Nair', role: 'qa-lead', active: true },
+                ],
+                meta: { total: 3, source: 'local-mock' },
+              },
+              null,
+              2
+            ),
+            enabled: true,
+          },
+          {
+            id: 'mr-3',
+            name: 'Get Account by ID',
+            method: 'GET',
+            path: '/users/:id',
+            statusCode: 200,
+            delayMs: 30,
+            headers: [],
+            body: JSON.stringify(
+              {
+                id: '{{$param.id}}',
+                name: 'Account {{$param.id}}',
+                role: 'engineer',
+                permissions: ['read:orders', 'write:webhooks'],
+              },
+              null,
+              2
+            ),
+            enabled: true,
+          },
+          {
+            id: 'mr-4',
+            name: 'Create Order',
+            method: 'POST',
+            path: '/orders',
+            statusCode: 201,
+            delayMs: 60,
+            headers: [{ id: 'mrh-4', key: 'X-Order-Pipeline', value: 'sandbox', enabled: true }],
+            body: JSON.stringify(
+              {
+                orderId: 'ord_local_88421',
+                state: 'accepted',
+                estimatedDispatchHours: 24,
+              },
+              null,
+              2
+            ),
+            enabled: true,
+          },
+        ],
+        createdAt: now,
+        updatedAt: now,
+      },
+    ];
+    atomicWriteJson(MOCKS_FILE, initialMocks);
+  }
+
+  if (!fs.existsSync(HISTORY_FILE)) {
+    atomicWriteJson(HISTORY_FILE, []);
+  }
+  if (!fs.existsSync(MOCK_LOGS_FILE)) {
+    atomicWriteJson(MOCK_LOGS_FILE, []);
+  }
+}
+
+export function initStorage(): void {
+  seedInitialData();
+}
+
+// Collections
+export function listCollections(): ApiCollection[] {
+  initStorage();
+  const files = fs.readdirSync(DIRS.collections).filter((f) => f.endsWith('.json'));
+  return files
+    .map((file) => readJsonSafe<ApiCollection | null>(safePath(DIRS.collections, file), null))
+    .filter((c): c is ApiCollection => c !== null)
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function saveCollection(collection: ApiCollection): ApiCollection {
+  initStorage();
+  const safeId = sanitizeId(collection.id);
+  const next: ApiCollection = {
+    ...collection,
+    id: safeId,
+    updatedAt: new Date().toISOString(),
+    createdAt: collection.createdAt || new Date().toISOString(),
+  };
+  atomicWriteJson(safePath(DIRS.collections, `${safeId}.json`), next);
+  return next;
+}
+
+export function deleteCollection(id: string): boolean {
+  initStorage();
+  const safeId = sanitizeId(id);
+  const filePath = safePath(DIRS.collections, `${safeId}.json`);
+  if (fs.existsSync(filePath)) {
+    fs.unlinkSync(filePath);
+    return true;
+  }
+  return false;
+}
+
+// Environments
+export function listEnvironments(): ApiEnvironment[] {
+  initStorage();
+  const files = fs.readdirSync(DIRS.environments).filter((f) => f.endsWith('.json'));
+  return files
+    .map((file) => readJsonSafe<ApiEnvironment | null>(safePath(DIRS.environments, file), null))
+    .filter((e): e is ApiEnvironment => e !== null)
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function saveEnvironment(env: ApiEnvironment): ApiEnvironment {
+  initStorage();
+  const safeId = sanitizeId(env.id);
+  const next: ApiEnvironment = {
