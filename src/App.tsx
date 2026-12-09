@@ -825,3 +825,416 @@ export default function App() {
               ['docs', 'Docs'],
               ['performance', 'Performance'],
               ['import-export', 'Import / Export'],
+            ] as Array<[WorkspaceSection, string]>
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setSection(id)}
+              className={`py-3.5 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                section === id
+                  ? 'border-[#7253A6] dark:border-[#C9B8E8] text-[#25232A] dark:text-[#F8F7F5]'
+                  : 'border-transparent text-[#625C6D] dark:text-[#A49CB2] hover:text-[#25232A] dark:hover:text-[#F8F7F5]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+
+        {/* Zone 3: Environment Selector + Utilities */}
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center rounded border border-[#DDD7E4] dark:border-[#413D4B] bg-[#F8F7F5] dark:bg-[#2A2730]">
+            <select
+              value={activeEnv?.id || ''}
+              onChange={(e) => handleSelectEnv(e.target.value)}
+              aria-label="Active Environment"
+              className="px-2.5 py-1 text-xs font-medium bg-transparent text-[#25232A] dark:text-[#F8F7F5] focus:outline-none cursor-pointer"
+            >
+              {environments.map((env) => (
+                <option key={env.id} value={env.id} className="bg-white dark:bg-[#2A2730]">
+                  {env.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => setEnvModalOpen(true)}
+              className="px-2 py-1 border-l border-[#DDD7E4] dark:border-[#413D4B] text-[#625C6D] dark:text-[#C9B8E8] hover:bg-[#ECE9EF] dark:hover:bg-[#383440] cursor-pointer"
+              title="Manage Environments"
+            >
+              <Sliders className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void toggleTheme()}
+            className="p-1.5 rounded border border-[#DDD7E4] dark:border-[#413D4B] hover:bg-[#ECE9EF] dark:hover:bg-[#35323D] text-[#625C6D] dark:text-[#C9B8E8] cursor-pointer"
+            title={settings.theme === 'dark' ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
+          >
+            {settings.theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSection('settings')}
+            className={`p-1.5 rounded border transition-colors cursor-pointer ${
+              section === 'settings'
+                ? 'border-[#7253A6] dark:border-[#C9B8E8] bg-[#7253A6]/12 text-[#7253A6] dark:text-[#C9B8E8]'
+                : 'border-[#DDD7E4] dark:border-[#413D4B] hover:bg-[#ECE9EF] dark:hover:bg-[#35323D] text-[#625C6D] dark:text-[#A49CB2]'
+            }`}
+            title="Settings & Backups"
+          >
+            <Settings className="w-3.5 h-3.5" />
+          </button>
+
+          {currentUser ? (
+            <button
+              type="button"
+              onClick={() => void handleLogout()}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded border border-[#DDD7E4] dark:border-[#413D4B] hover:bg-[#ECE9EF] dark:hover:bg-[#35323D] text-[#625C6D] dark:text-[#C9B8E8] cursor-pointer whitespace-nowrap"
+              title={`Signed in as ${currentUser.email} — Click to sign out`}
+            >
+              <span className="hidden lg:inline font-mono text-[11px]">{currentUser.name}</span>
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => handleOpenLogin(undefined, 'Sign in to your local APIForge account.')}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded bg-[#7253A6] hover:bg-[#614492] text-white cursor-pointer whitespace-nowrap"
+            >
+              <LogIn className="w-3.5 h-3.5" />
+              <span>Sign In</span>
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* Main Content Area */}
+      <div className="flex-1 flex min-h-0 overflow-hidden">
+        {section === 'workbench' && (
+          <>
+            {/* Resizable Left Sidebar */}
+            <div style={{ width: `${sidebarWidth}px` }} className="shrink-0 h-full">
+              <Sidebar
+                collections={collections}
+                history={history}
+                activeRequestId={activeTab?.request.id || null}
+                onOpenRequest={(colId, req) => openRequestInTab(colId, req)}
+                onOpenHistory={handleOpenHistory}
+                onCreateCollection={(name) => void handleCreateCollection(name)}
+                onDeleteCollection={(id) => void handleDeleteCollection(id)}
+                onCreateFolder={(colId, name) => void handleCreateFolder(colId, name)}
+                onCreateRequest={(colId, folderId) => void handleCreateRequestInCollection(colId, folderId)}
+                onRenameRequest={(colId, reqId, newName) => void handleRenameRequest(colId, reqId, newName)}
+                onDuplicateRequest={(colId, reqId) => void handleDuplicateRequest(colId, reqId)}
+                onDeleteRequest={(colId, reqId) => void handleDeleteRequest(colId, reqId)}
+                onMoveRequest={(fCol, reqId, tCol, tFolder) => void handleMoveRequest(fCol, reqId, tCol, tFolder)}
+                onClearHistory={() => void handleClearHistory()}
+              />
+            </div>
+
+            {/* Sidebar Drag Handle */}
+            <div
+              onMouseDown={startSidebarDrag}
+              className="w-1 bg-transparent hover:bg-[#7253A6]/50 dark:hover:bg-[#C9B8E8]/50 cursor-col-resize transition-colors shrink-0"
+              title="Drag to resize sidebar"
+            />
+
+            {/* Right Workbench (Tabs + Split Request/Response) */}
+            <div className="flex-1 flex flex-col min-w-0 h-full">
+              {/* Open Request Tabs */}
+              <div className="h-9 px-2 border-b border-[#E3DEE9] dark:border-[#383440] bg-[#ECE9EF]/60 dark:bg-[#1F1D24] flex items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-1 overflow-x-auto flex-1 min-w-0">
+                  {tabs.map((tab) => {
+                    const isActive = tab.tabId === activeTab?.tabId;
+                    return (
+                      <div
+                        key={tab.tabId}
+                        onClick={() => setActiveTabId(tab.tabId)}
+                        className={`group flex items-center gap-2 px-2.5 py-1.5 rounded-t text-xs max-w-[200px] cursor-pointer border-t border-x transition-colors shrink-0 ${
+                          isActive
+                            ? 'bg-white dark:bg-[#25232A] border-[#DDD7E4] dark:border-[#383440] text-[#25232A] dark:text-[#F8F7F5] font-medium'
+                            : 'bg-transparent border-transparent text-[#625C6D] dark:text-[#A49CB2] hover:bg-white/60 dark:hover:bg-[#2A2730]'
+                        }`}
+                      >
+                        <span className={`font-mono text-[10px] font-semibold ${methodTextClass(tab.request.method)}`}>
+                          {tab.request.method}
+                        </span>
+                        <span className="truncate">{tab.request.name}</span>
+                        {tab.isDirty && <span className="text-[#B4691E] dark:text-[#E6B472]">*</span>}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            closeTab(tab.tabId);
+                          }}
+                          className="p-0.5 rounded hover:bg-[#ECE9EF] dark:hover:bg-[#3A3644] text-[#8A8296] cursor-pointer"
+                          title="Close tab"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => openBlankTab()}
+                    className="p-1.5 rounded hover:bg-white/80 dark:hover:bg-[#2E2B36] text-[#7253A6] dark:text-[#C9B8E8] cursor-pointer shrink-0"
+                    title="New Request Tab"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {/* Split Layout Toggle */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = splitOrientation === 'vertical' ? 'horizontal' : 'vertical';
+                    setSplitOrientation(next);
+                    localStorage.setItem('apiforge_split_dir', next);
+                  }}
+                  className="p-1 rounded hover:bg-white dark:hover:bg-[#33303B] text-[#625C6D] dark:text-[#A49CB2] cursor-pointer shrink-0"
+                  title={splitOrientation === 'vertical' ? 'Switch to side-by-side split' : 'Switch to top-bottom split'}
+                >
+                  {splitOrientation === 'vertical' ? (
+                    <Columns2 className="w-3.5 h-3.5" />
+                  ) : (
+                    <Rows2 className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </div>
+
+              {/* Resizable Request / Response Split */}
+              {activeTab && (
+                <div
+                  ref={workbenchContainerRef}
+                  className={`flex-1 flex min-h-0 overflow-hidden ${
+                    splitOrientation === 'horizontal' ? 'flex-row' : 'flex-col'
+                  }`}
+                >
+                  <div
+                    style={
+                      splitOrientation === 'horizontal'
+                        ? { width: `${splitRatio}%` }
+                        : { height: `${splitRatio}%` }
+                    }
+                    className="min-w-0 min-h-0 overflow-hidden"
+                  >
+                    <RequestBuilder
+                      request={activeTab.request}
+                      collectionId={activeTab.collectionId}
+                      collections={collections}
+                      activeEnv={activeEnv}
+                      isSending={activeTab.isSending}
+                      isDirty={activeTab.isDirty}
+                      onChange={updateActiveRequest}
+                      onSend={() => void handleSendActive()}
+                      onCancel={() => void handleCancelActive()}
+                      onSave={(colId) => void handleSaveActiveRequest(colId)}
+                      onOpenCurl={() => setCurlModalOpen(true)}
+                    />
+                  </div>
+
+                  {/* Split Drag Handle */}
+                  <div
+                    onMouseDown={startSplitDrag}
+                    className={`${
+                      splitOrientation === 'horizontal'
+                        ? 'w-1.5 cursor-col-resize border-x'
+                        : 'h-1.5 cursor-row-resize border-y'
+                    } border-[#E3DEE9] dark:border-[#383440] bg-[#ECE9EF]/60 dark:bg-[#1F1D24] hover:bg-[#7253A6]/40 dark:hover:bg-[#C9B8E8]/40 transition-colors shrink-0`}
+                    title="Drag to resize request and response panes"
+                  />
+
+                  <div className="flex-1 min-w-0 min-h-0 overflow-hidden">
+                    <ResponseInspector
+                      response={activeTab.response}
+                      assertions={activeTab.assertions}
+                      isSending={activeTab.isSending}
+                      onSaveExampleResponse={(body) => void handleSaveExampleResponse(body)}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+
+        {section === 'dashboard' && (
+          <div className="flex-1 min-w-0">
+            <DashboardView
+              collections={collections}
+              environments={environments}
+              activeEnvId={activeEnv?.id || null}
+              history={history}
+              mocks={mocks}
+              onNewRequest={() => openBlankTab()}
+              onOpenRequest={(colId, req) => openRequestInTab(colId, req)}
+              onOpenHistory={handleOpenHistory}
+              onSelectEnv={handleSelectEnv}
+              onOpenEnvModal={() => setEnvModalOpen(true)}
+              onNavigate={setSection}
+            />
+          </div>
+        )}
+
+        {section === 'mocks' && (
+          <div className="flex-1 min-w-0">
+            <MockServerView
+              mocks={mocks}
+              mockLogs={mockLogs}
+              onSaveMocks={async (next) => {
+                const saved = await api.saveMocks(next);
+                setMocks(saved);
+              }}
+              onRefreshLogs={async () => {
+                const logs = await api.listMockLogs();
+                setMockLogs(logs);
+              }}
+              onClearLogs={async (serverId) => {
+                await api.clearMockLogs(serverId);
+                const logs = await api.listMockLogs();
+                setMockLogs(logs);
+              }}
+              onTestRouteInWorkbench={(method: HttpMethod, mockUrl: string, name: string) => {
+                openBlankTab({
+                  name,
+                  method,
+                  url: mockUrl,
+                  headers: [{ id: `hm-${Date.now()}`, key: 'Accept', value: 'application/json', enabled: true }],
+                });
+              }}
+            />
+          </div>
+        )}
+
+        {section === 'docs' && (
+          <div className="flex-1 min-w-0">
+            <DocsView collections={collections} onOpenRequest={(colId, req) => openRequestInTab(colId, req)} />
+          </div>
+        )}
+
+        {section === 'performance' && (
+          <div className="flex-1 min-w-0">
+            <PerformanceView
+              collections={collections}
+              activeEnv={activeEnv}
+              history={history}
+              settings={settings}
+              onHistoryUpdated={setHistory}
+            />
+          </div>
+        )}
+
+        {section === 'import-export' && (
+          <div className="flex-1 min-w-0">
+            <ImportExportView
+              collections={collections}
+              environments={environments}
+              history={history}
+              onImportCollection={async (col) => {
+                const saved = await api.createCollection(col);
+                setCollections((prev) => {
+                  const others = prev.filter((c) => c.id !== saved.id);
+                  return [...others, saved].sort((a, b) => a.name.localeCompare(b.name));
+                });
+                showToast(`Imported collection "${saved.name}"`);
+              }}
+              onImportCurl={(partial) => {
+                openBlankTab(partial);
+                showToast('Imported cURL command into Workbench');
+              }}
+            />
+          </div>
+        )}
+
+        {section === 'settings' && (
+          <div className="flex-1 min-w-0">
+            <SettingsView
+              settings={settings}
+              backups={backups}
+              onSaveSettings={async (partial) => {
+                const saved = await api.saveSettings(partial);
+                setSettings(saved);
+              }}
+              onCreateBackup={async () => {
+                const rec = await api.createBackup();
+                setBackups((prev) => [rec, ...prev]);
+              }}
+              onRestoreBackup={async (id) => {
+                const res = await api.restoreBackup(id);
+                setCollections(res.collections);
+                setEnvironments(res.environments);
+                setMocks(res.mocks);
+                setSettings(res.settings);
+                showToast('Workspace restored from backup');
+              }}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Modals */}
+      {envModalOpen && (
+        <EnvironmentModal
+          environments={environments}
+          activeEnvId={activeEnv?.id || null}
+          onSelectEnv={(id) => {
+            handleSelectEnv(id);
+            showToast('Switched active environment');
+          }}
+          onSaveEnv={async (env) => {
+            const saved = await api.saveEnvironment(env);
+            setEnvironments((prev) => prev.map((e) => (e.id === saved.id ? saved : e)));
+            showToast(`Saved environment "${saved.name}"`);
+          }}
+          onCreateEnv={async (env) => {
+            const saved = await api.createEnvironment(env);
+            setEnvironments((prev) => [...prev, saved].sort((a, b) => a.name.localeCompare(b.name)));
+            showToast(`Created environment "${saved.name}"`);
+          }}
+          onDeleteEnv={async (id) => {
+            await api.deleteEnvironment(id);
+            setEnvironments((prev) => prev.filter((e) => e.id !== id));
+          }}
+          onClose={() => setEnvModalOpen(false)}
+        />
+      )}
+
+      {curlModalOpen && activeTab && (
+        <CurlModal
+          activeRequest={activeTab.request}
+          activeEnv={activeEnv}
+          onImportRequest={(partial) => {
+            openBlankTab(partial);
+            showToast('Imported cURL into new tab');
+          }}
+          onClose={() => setCurlModalOpen(false)}
+        />
+      )}
+
+      <LoginModal
+        open={loginModalOpen}
+        hasUsers={hasUsers}
+        promptLabel={loginPrompt}
+        initialMode={loginModalMode}
+        onClose={() => {
+          setLoginModalOpen(false);
+          setPendingSection(null);
+        }}
+        onAuthenticated={handleAuthenticated}
+      />
+
+      {/* Subtle Floating Toast */}
+      {toast && (
+        <div className="fixed bottom-4 right-4 z-50 px-3.5 py-2 rounded-md border border-[#7253A6]/40 bg-[#25232A] text-[#F8F7F5] dark:bg-[#F8F7F5] dark:text-[#25232A] text-xs font-medium shadow-lg">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}
