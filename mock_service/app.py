@@ -124,3 +124,130 @@ def create_mock_app(projects_dir: Path | str | None = None) -> Flask:
             resp.headers["X-APIForge-Mock"] = "isolated-flask"
             return resp
 
+        if not server.get("running", False):
+            duration_ms = round((time.perf_counter() - start) * 1000)
+            append_log(
+                {
+                    "id": f"mlog-{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}",
+                    "serverId": server_id,
+                    "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                    "method": method,
+                    "path": norm_subpath,
+                    "query": query,
+                    "headers": _redact_headers(req_headers),
+                    "body": raw_body,
+                    "matchedRouteId": None,
+                    "matchedRouteName": None,
+                    "statusCode": 503,
+                    "durationMs": duration_ms,
+                }
+            )
+            resp = jsonify({"error": f'Mock server "{server.get("name", server_id)}" is currently stopped.'})
+            resp.status_code = 503
+            resp.headers["X-APIForge-Mock"] = "isolated-flask"
+            return resp
+
+        matched_route = None
+        matched_params: dict[str, str] = {}
+        for route in server.get("routes") or []:
+            if not route.get("enabled", True):
+                continue
+            if str(route.get("method", "GET")).upper() != method:
+                continue
+            params = _match_route_path(str(route.get("path", "/")), norm_subpath)
+            if params is None:
+                continue
+
+            mq_key = (route.get("matchQueryKey") or "").strip()
+            if mq_key:
+                if mq_key not in query:
+                    continue
+                mq_val = route.get("matchQueryValue") or ""
+                if mq_val and query.get(mq_key) != mq_val:
+                    continue
+
+            mh_key = (route.get("matchHeaderKey") or "").strip().lower()
+            if mh_key:
+                if mh_key not in lower_headers:
+                    continue
+                mh_val = route.get("matchHeaderValue") or ""
+                if mh_val and lower_headers.get(mh_key) != mh_val:
+                    continue
+
+            matched_route = route
+            matched_params = params
+            break
+
+        if not matched_route:
+            duration_ms = round((time.perf_counter() - start) * 1000)
+            append_log(
+                {
+                    "id": f"mlog-{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}",
+                    "serverId": server_id,
+                    "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                    "method": method,
+                    "path": norm_subpath,
+                    "query": query,
+                    "headers": _redact_headers(req_headers),
+                    "body": raw_body,
+                    "matchedRouteId": None,
+                    "matchedRouteName": None,
+                    "statusCode": 404,
+                    "durationMs": duration_ms,
+                }
+            )
+            available = [f'{r.get("method")} {r.get("path")}' for r in (server.get("routes") or []) if r.get("enabled", True)]
+            resp = jsonify(
+                {
+                    "error": f'No enabled route matched {method} {norm_subpath} on mock server "{server.get("name", server_id)}".',
+                    "availableRoutes": available,
+                }
+            )
+            resp.status_code = 404
+            resp.headers["X-APIForge-Mock"] = "isolated-flask"
+            return resp
+
+        delay_ms = max(0, min(int(matched_route.get("delayMs") or 0), 3000))
+        if delay_ms > 0:
+            time.sleep(delay_ms / 1000.0)
+
+        rendered_body = _render_template(str(matched_route.get("body") or ""), matched_params, query)
+        status_code = max(100, min(int(matched_route.get("statusCode") or 200), 599))
+
+        out_headers: dict[str, str] = {
+            "Content-Type": "application/json; charset=utf-8",
+            "X-APIForge-Mock": f"{server_id} (flask)",
+        }
+        for row in matched_route.get("headers") or []:
+            if row.get("enabled", True) and str(row.get("key") or "").strip():
+                out_headers[str(row["key"]).strip()] = str(row.get("value") or "").replace("\r", "").replace("\n", "")
+
+        duration_ms = round((time.perf_counter() - start) * 1000)
+        append_log(
+            {
+                "id": f"mlog-{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}",
+                "serverId": server_id,
+                "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                "method": method,
+                "path": norm_subpath,
+                "query": query,
+                "headers": _redact_headers(req_headers),
+                "body": raw_body,
+                "matchedRouteId": matched_route.get("id"),
+                "matchedRouteName": matched_route.get("name"),
+                "statusCode": status_code,
+                "durationMs": duration_ms,
+            }
+        )
+
+        return Response(rendered_body, status=status_code, headers=out_headers)
+
+    return app
+
+
+app = create_mock_app()
+
+if __name__ == "__main__":
+    port = int(os.environ.get("MOCK_PORT", "5055"))
+    # Strictly loopback-only so mock server is never exposed publicly
+    app.run(host="127.0.0.1", port=port, debug=False, use_reloader=False, threaded=True)
