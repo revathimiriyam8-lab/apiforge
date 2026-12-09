@@ -1,0 +1,37 @@
+{
+  "id": "testing",
+  "name": "Testing",
+  "kind": "testing",
+  "baseUrl": "https://httpbin.org",
+  "variables": [
+    {
+      "id": "ev-10",
+      "key": "base_url",
+      "value": "https://jsonplaceholder.typicode.com",
+      "enabled": true,
+      "secret": false
+    },
+    {
+      "id": "ev-11",
+      "key": "httpbin_url",
+      "value": "https://httpbin.org",
+      "enabled": true,
+      "secret": false
+    },
+    {
+      "id": "ev-12",
+      "key": "mock_base_url",
+      "value": "/mock-server/demo-commerce",
+      "enabled": true,
+      "secret": false
+    },
+    {
+      "id": "ev-13",
+      "key": "user_id",
+      "value": "2",
+      "enabled": true,
+      "secret": false
+    }
+  ],
+  "updatedAt": "2026-12-07T05:27:48.756Z"
+}
